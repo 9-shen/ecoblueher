@@ -1,0 +1,83 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ecoblueher-postgres
+    environment:
+      POSTGRES_USER: ecoblueher
+      POSTGRES_PASSWORD: ecoblueher_dev_password
+      POSTGRES_DB: ecoblueher
+    ports:
+      - "5432:5432"
+    volumes:
+      - ecoblueher_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecoblueher -d ecoblueher"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: ecoblueher-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - ecoblueher_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    container_name: ecoblueher-api
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      FRONTEND_URL: http://localhost:3000
+      DATABASE_URL: postgresql://ecoblueher:ecoblueher_dev_password@postgres:5432/ecoblueher?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ecoblueher_dev_access_secret_change_in_prod
+      JWT_REFRESH_SECRET: ecoblueher_dev_refresh_secret_change_in_prod
+      JWT_ACCESS_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    container_name: ecoblueher-web
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        APP_URL: http://localhost:3000
+        NEXT_PUBLIC_APP_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: "0.0.0.0"
+      APP_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      API_INTERNAL_URL: http://api:4000
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  ecoblueher_pgdata:
+  ecoblueher_redisdata:

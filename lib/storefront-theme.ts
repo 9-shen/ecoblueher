@@ -1,4 +1,5 @@
 import type {
+  DashboardThemeConfig,
   HomepageBlock,
   StorefrontCardRadius,
   StorefrontCardStyle,
@@ -37,6 +38,99 @@ export const SECTION_BACKGROUND_PRESETS: SectionBackgroundPreset[] = [
   { id: 'sage', label: 'Warm Sage', value: '#f0fdf4' },
 ];
 
+export const DEFAULT_DASHBOARD_THEME: DashboardThemeConfig = {
+  sidebarBg: '#ffffff',
+  sidebarActiveBg: '#0f766e',
+  sidebarActiveText: '#ffffff',
+  sidebarHoverBg: '#f0fdfa',
+  sidebarHoverText: '#0f766e',
+  buttonBg: '#047857',
+  buttonHoverBg: '#065f46',
+  linkColor: '#0f766e',
+  linkHoverColor: '#115e59',
+  accentSoftBg: '#ecfdf5',
+};
+
+export interface DashboardThemePreset {
+  id: string;
+  label: string;
+  theme: DashboardThemeConfig;
+}
+
+export const DASHBOARD_THEME_PRESETS: DashboardThemePreset[] = [
+  {
+    id: 'emerald',
+    label: 'EcoBlueHer Emerald',
+    theme: { ...DEFAULT_DASHBOARD_THEME },
+  },
+  {
+    id: 'cobalt',
+    label: 'Atlas Cobalt',
+    theme: {
+      sidebarBg: '#ffffff',
+      sidebarActiveBg: '#1d4ed8',
+      sidebarActiveText: '#ffffff',
+      sidebarHoverBg: '#eff6ff',
+      sidebarHoverText: '#1d4ed8',
+      buttonBg: '#2563eb',
+      buttonHoverBg: '#1e40af',
+      linkColor: '#1d4ed8',
+      linkHoverColor: '#1e3a8a',
+      accentSoftBg: '#eff6ff',
+    },
+  },
+  {
+    id: 'terracotta',
+    label: 'Marrakech Terracotta',
+    theme: {
+      sidebarBg: '#ffffff',
+      sidebarActiveBg: '#b45309',
+      sidebarActiveText: '#ffffff',
+      sidebarHoverBg: '#fff7ed',
+      sidebarHoverText: '#9a3412',
+      buttonBg: '#c2410c',
+      buttonHoverBg: '#9a3412',
+      linkColor: '#b45309',
+      linkHoverColor: '#7c2d12',
+      accentSoftBg: '#fff7ed',
+    },
+  },
+  {
+    id: 'obsidian',
+    label: 'Obsidian Slate',
+    theme: {
+      sidebarBg: '#ffffff',
+      sidebarActiveBg: '#0f172a',
+      sidebarActiveText: '#ffffff',
+      sidebarHoverBg: '#f1f5f9',
+      sidebarHoverText: '#0f172a',
+      buttonBg: '#0f172a',
+      buttonHoverBg: '#334155',
+      linkColor: '#0f766e',
+      linkHoverColor: '#115e59',
+      accentSoftBg: '#f1f5f9',
+    },
+  },
+];
+
+export function mergeDashboardTheme(
+  partial?: Partial<DashboardThemeConfig> | null
+): DashboardThemeConfig {
+  if (!partial) return { ...DEFAULT_DASHBOARD_THEME };
+  return {
+    sidebarBg: normalizeHexColor(partial.sidebarBg, DEFAULT_DASHBOARD_THEME.sidebarBg),
+    sidebarActiveBg: normalizeHexColor(partial.sidebarActiveBg, DEFAULT_DASHBOARD_THEME.sidebarActiveBg),
+    sidebarActiveText: normalizeHexColor(partial.sidebarActiveText, DEFAULT_DASHBOARD_THEME.sidebarActiveText),
+    sidebarHoverBg: normalizeHexColor(partial.sidebarHoverBg, DEFAULT_DASHBOARD_THEME.sidebarHoverBg),
+    sidebarHoverText: normalizeHexColor(partial.sidebarHoverText, DEFAULT_DASHBOARD_THEME.sidebarHoverText),
+    buttonBg: normalizeHexColor(partial.buttonBg, DEFAULT_DASHBOARD_THEME.buttonBg),
+    buttonHoverBg: normalizeHexColor(partial.buttonHoverBg, DEFAULT_DASHBOARD_THEME.buttonHoverBg),
+    linkColor: normalizeHexColor(partial.linkColor, DEFAULT_DASHBOARD_THEME.linkColor),
+    linkHoverColor: normalizeHexColor(partial.linkHoverColor, DEFAULT_DASHBOARD_THEME.linkHoverColor),
+    accentSoftBg: normalizeHexColor(partial.accentSoftBg, DEFAULT_DASHBOARD_THEME.accentSoftBg),
+  };
+}
+
 export const DEFAULT_STOREFRONT_THEME: StorefrontThemeConfig = {
   primaryColor: '#059669',
   cardSurfaceColor: '#ffffff',
@@ -51,6 +145,7 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontThemeConfig = {
   showDescription: false,
   buyNowLabel: 'Buy Now',
   addToCartLabel: 'Add to Cart',
+  dashboardTheme: { ...DEFAULT_DASHBOARD_THEME },
 };
 
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
@@ -178,6 +273,7 @@ export function mergeStorefrontTheme(
       typeof partial.addToCartLabel === 'string' && partial.addToCartLabel.trim()
         ? partial.addToCartLabel.trim()
         : DEFAULT_STOREFRONT_THEME.addToCartLabel,
+    dashboardTheme: mergeDashboardTheme(partial.dashboardTheme),
   };
 }
 

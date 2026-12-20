@@ -25,6 +25,11 @@ pnpm-debug.log*
 .playwright-cli
 .aistudio
 
+# Backend service & agent workspace (built separately)
+backend
+.agent
+phases
+
 # Unit tests
 **/*.test.ts
 **/*.test.tsx

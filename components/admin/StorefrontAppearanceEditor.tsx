@@ -10,12 +10,15 @@ import {
 } from 'lucide-react';
 import { ProductCard } from '@/components/ProductCard';
 import {
+  DASHBOARD_THEME_PRESETS,
   DEFAULT_STOREFRONT_THEME,
+  mergeDashboardTheme,
   mergeStorefrontTheme,
   resolveSectionDesign,
   STOREFRONT_COLOR_PRESETS,
 } from '@/lib/storefront-theme';
 import type {
+  DashboardThemeConfig,
   Product,
   StorefrontCardRadius,
   StorefrontCardStyle,
@@ -51,9 +54,23 @@ export function StorefrontAppearanceEditor({
   );
 
   const previewDesign = useMemo(() => resolveSectionDesign(null, draft), [draft]);
+  const dashDraft = useMemo(
+    () => mergeDashboardTheme(draft.dashboardTheme),
+    [draft.dashboardTheme]
+  );
 
   const updateDraft = (patch: Partial<StorefrontThemeConfig>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateDashDraft = (patch: Partial<DashboardThemeConfig>) => {
+    setDraft((prev) => ({
+      ...prev,
+      dashboardTheme: {
+        ...mergeDashboardTheme(prev.dashboardTheme),
+        ...patch,
+      },
+    }));
   };
 
   const handlePrimaryColorChange = (nextHex: string) => {
@@ -410,6 +427,147 @@ export function StorefrontAppearanceEditor({
           ) : (
             <p className="text-xs text-slate-500 py-8">Add a product to preview card design.</p>
           )}
+        </div>
+      </div>
+
+      {/* Admin Dashboard Theme Studio (Sidebar, Active, Hover, Buttons & Links) */}
+      <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Admin Dashboard Colors (Active, Hover, Buttons &amp; Links)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Customize sidebar active pills, hover highlights, primary dashboard buttons, and interactive links. Click Save Appearance above to persist to PostgreSQL.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {DASHBOARD_THEME_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => updateDraft({ dashboardTheme: { ...preset.theme } })}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 hover:border-slate-400 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <span
+                  className="w-3 h-3 rounded-full border border-black/10"
+                  style={{ backgroundColor: preset.theme.sidebarActiveBg }}
+                />
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="xl:col-span-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {(
+              [
+                { key: 'sidebarActiveBg', label: 'Active Nav Background' },
+                { key: 'sidebarActiveText', label: 'Active Nav Text' },
+                { key: 'sidebarHoverBg', label: 'Hover Nav Background' },
+                { key: 'sidebarHoverText', label: 'Hover Nav Text' },
+                { key: 'buttonBg', label: 'Primary Button' },
+                { key: 'buttonHoverBg', label: 'Primary Button Hover' },
+                { key: 'linkColor', label: 'Links & Accents' },
+                { key: 'linkHoverColor', label: 'Link Hover Color' },
+                { key: 'accentSoftBg', label: 'Soft Accent Pill Bg' },
+                { key: 'sidebarBg', label: 'Sidebar Surface (Light)' },
+              ] as Array<{ key: keyof DashboardThemeConfig; label: string }>
+            ).map(({ key, label }) => (
+              <label
+                key={key}
+                className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950"
+              >
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                  {label}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={dashDraft[key]}
+                    onChange={(e) => updateDashDraft({ [key]: e.target.value })}
+                    className="w-7 h-7 rounded border border-slate-300 cursor-pointer bg-transparent"
+                  />
+                  <span className="text-[11px] font-mono text-slate-500 w-14">
+                    {dashDraft[key]}
+                  </span>
+                </div>
+              </label>
+            ))}
+          </div>
+
+          {/* Live Dashboard UI Preview */}
+          <div
+            className="xl:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+            style={{ backgroundColor: dashDraft.sidebarBg }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Live Dashboard Preview
+              </span>
+              <span
+                className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                style={{
+                  backgroundColor: dashDraft.accentSoftBg,
+                  color: dashDraft.linkColor,
+                }}
+              >
+                Admin Badge
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <div
+                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between"
+                style={{
+                  backgroundColor: dashDraft.sidebarActiveBg,
+                  color: dashDraft.sidebarActiveText,
+                }}
+              >
+                <span>Active Sidebar Item</span>
+                <span className="text-[10px] opacity-80">Active</span>
+              </div>
+              <div
+                className="px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between"
+                style={{
+                  backgroundColor: dashDraft.sidebarHoverBg,
+                  color: dashDraft.sidebarHoverText,
+                }}
+              >
+                <span>Hovered Sidebar Item</span>
+                <span className="text-[10px] opacity-80">Hover</span>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-200/70">
+              <button
+                type="button"
+                style={{ backgroundColor: dashDraft.buttonBg, color: '#ffffff' }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = dashDraft.buttonHoverBg;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = dashDraft.buttonBg;
+                }}
+                className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Primary Button
+              </button>
+              <span
+                style={{ color: dashDraft.linkColor }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.color = dashDraft.linkHoverColor;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.color = dashDraft.linkColor;
+                }}
+                className="text-xs font-semibold underline cursor-pointer transition-colors"
+              >
+                Interactive Link →
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </section>

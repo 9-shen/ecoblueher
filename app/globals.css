@@ -23,3 +23,90 @@
     font-family: var(--font-display);
   }
 }
+
+/* ============================================================================
+   Admin Dashboard CMS-Controlled Theme Variables (--dash-*)
+   Configured via Admin -> CMS & Appearance -> Dashboard Theme Studio
+   ============================================================================ */
+.admin-themed {
+  --dash-sidebar-bg: #ffffff;
+  --dash-active-bg: #0f766e;
+  --dash-active-text: #ffffff;
+  --dash-hover-bg: #f0fdfa;
+  --dash-hover-text: #0f766e;
+  --dash-btn-bg: #047857;
+  --dash-btn-hover: #065f46;
+  --dash-link: #0f766e;
+  --dash-link-hover: #115e59;
+  --dash-accent-soft: #ecfdf5;
+}
+
+.admin-themed .admin-sidebar {
+  background-color: var(--dash-sidebar-bg);
+}
+
+.dark .admin-themed .admin-sidebar {
+  background-color: #0f172a;
+}
+
+.admin-themed .admin-nav-link {
+  color: #475569;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.dark .admin-themed .admin-nav-link {
+  color: #cbd5e1;
+}
+
+.admin-themed .admin-nav-link:hover {
+  background-color: var(--dash-hover-bg);
+  color: var(--dash-hover-text);
+}
+
+.admin-themed .admin-nav-link-active {
+  background-color: var(--dash-active-bg);
+  color: var(--dash-active-text);
+  font-weight: 600;
+  box-shadow: 0 2px 10px -2px color-mix(in srgb, var(--dash-active-bg) 45%, transparent);
+}
+
+.admin-themed .admin-nav-link-active:hover {
+  background-color: var(--dash-active-bg);
+  color: var(--dash-active-text);
+  filter: brightness(1.04);
+}
+
+.admin-themed .admin-accent-pill {
+  background-color: var(--dash-accent-soft);
+  color: var(--dash-link);
+}
+
+/* Dynamic Primary Buttons inside Admin Dashboard */
+.admin-themed button.bg-teal-800,
+.admin-themed a.bg-teal-800,
+.admin-themed button.bg-emerald-700,
+.admin-themed a.bg-emerald-700 {
+  background-color: var(--dash-btn-bg);
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.admin-themed button.bg-teal-800:hover,
+.admin-themed a.bg-teal-800:hover,
+.admin-themed button.bg-emerald-700:hover,
+.admin-themed a.bg-emerald-700:hover {
+  background-color: var(--dash-btn-hover);
+}
+
+/* Dynamic Links & Accents inside Admin Dashboard */
+.admin-themed .text-teal-800,
+.admin-themed .text-teal-700,
+.admin-themed a.admin-link {
+  color: var(--dash-link);
+  transition: color 150ms ease;
+}
+
+.admin-themed .text-teal-800:hover,
+.admin-themed .text-teal-700:hover,
+.admin-themed a.admin-link:hover {
+  color: var(--dash-link-hover);
+}

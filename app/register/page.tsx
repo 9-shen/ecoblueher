@@ -4,12 +4,14 @@ import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { StorefrontShell } from '@/components/StorefrontShell';
+import { ApiClientError } from '@/lib/api-client';
+import { registerWithApi } from '@/lib/auth-api';
 import { useApp } from '@/lib/store';
 
 function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { register, attribution } = useApp();
+  const { syncAuthenticatedUser, attribution } = useApp();
 
   const initialRef = searchParams.get('ref') ?? attribution?.code ?? '';
 
@@ -19,16 +21,31 @@ function RegisterForm() {
   const [password, setPassword] = useState('');
   const [referralCode, setReferralCode] = useState(initialRef);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const res = register({ name, email, phone, password, referralCode });
-    if (!res.ok) {
-      setError(res.error ?? 'Could not create account.');
-      return;
+    setLoading(true);
+    try {
+      const { user } = await registerWithApi({
+        name,
+        email,
+        phone: phone.trim() || undefined,
+        password,
+        referralCode: referralCode.trim() || undefined,
+      });
+      syncAuthenticatedUser(user);
+      router.push('/account');
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setError(err.message);
+      } else {
+        setError('Could not create account. Please try again.');
+      }
+    } finally {
+      setLoading(false);
     }
-    router.push('/account');
   };
 
   return (
@@ -109,7 +126,7 @@ function RegisterForm() {
               type="text"
               value={referralCode}
               onChange={(e) => setReferralCode(e.target.value)}
-              placeholder="e.g. AFF-NADIA"
+              placeholder="e.g. ECO-ADMIN"
               className="w-full px-3.5 py-2.5 text-sm font-mono uppercase border border-slate-200 rounded-md"
             />
             <p className="mt-1 text-xs text-slate-500">
@@ -125,9 +142,10 @@ function RegisterForm() {
 
           <button
             type="submit"
-            className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-teal-800 hover:bg-teal-900 rounded-md transition-colors cursor-pointer"
+            disabled={loading}
+            className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-teal-800 hover:bg-teal-900 disabled:opacity-60 rounded-md transition-colors cursor-pointer"
           >
-            Create Account
+            {loading ? 'Creating Account…' : 'Create Account'}
           </button>
         </form>
 
@@ -145,7 +163,7 @@ function RegisterForm() {
 export default function RegisterPage() {
   return (
     <StorefrontShell>
-      <Suspense fallback={<div className="max-w-lg mx-auto px-4 py-16 text-sm text-slate-500">Loading registration...</div>}>
+      <Suspense fallback={<div className="max-w-lg mx-auto px-4 py-16 text-sm text-slate-500">Loading…</div>}>
         <RegisterForm />
       </Suspense>
     </StorefrontShell>

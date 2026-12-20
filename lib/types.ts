@@ -363,6 +363,19 @@ export type StorefrontCardStyle = 'commerce_dual' | 'classic_minimal';
 export type StorefrontCardRadius = 'sharp' | 'rounded' | 'soft';
 export type StorefrontImageAspect = 'square' | 'landscape' | 'portrait';
 
+export interface DashboardThemeConfig {
+  sidebarBg: string;
+  sidebarActiveBg: string;
+  sidebarActiveText: string;
+  sidebarHoverBg: string;
+  sidebarHoverText: string;
+  buttonBg: string;
+  buttonHoverBg: string;
+  linkColor: string;
+  linkHoverColor: string;
+  accentSoftBg: string;
+}
+
 export interface StorefrontThemeConfig {
   primaryColor: string;
   cardSurfaceColor: string;
@@ -377,6 +390,7 @@ export interface StorefrontThemeConfig {
   showDescription: boolean;
   buyNowLabel: string;
   addToCartLabel: string;
+  dashboardTheme?: DashboardThemeConfig;
 }
 
 export type MegaMenuColumns = 2 | 3 | 4;

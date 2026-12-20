@@ -1,6 +1,8 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from './api-client';
+import { logoutWithApi, type BackendUser } from './auth-api';
 import {
   calculateOrderCashback,
   countCustomerQualifyingOrders,
@@ -169,21 +171,21 @@ interface PersistedState {
 
 function getInitialPersistedState(): PersistedState {
   return {
-    users: SEED_USERS,
-    categories: SEED_CATEGORIES,
-    products: SEED_PRODUCTS,
-    coupons: SEED_COUPONS,
-    orders: SEED_ORDERS,
-    commissions: buildSeedCommissions(),
-    affiliateLinks: SEED_AFFILIATE_LINKS,
-    mlmLevels: SEED_MLM_LEVELS,
-    walletTransactions: SEED_WALLET_TRANSACTIONS,
-    payoutRequests: SEED_PAYOUT_REQUESTS,
-    slides: SEED_SLIDES,
-    homepageBlocks: SEED_HOMEPAGE_BLOCKS,
-    pages: SEED_PAGES,
-    contactMessages: SEED_CONTACT_MESSAGES,
-    paymentGateways: SEED_PAYMENT_GATEWAYS,
+    users: [],
+    categories: [],
+    products: [],
+    coupons: [],
+    orders: [],
+    commissions: [],
+    affiliateLinks: [],
+    mlmLevels: [],
+    walletTransactions: [],
+    payoutRequests: [],
+    slides: [],
+    homepageBlocks: [],
+    pages: [],
+    contactMessages: [],
+    paymentGateways: [],
     settings: SEED_SETTINGS,
   };
 }
@@ -222,6 +224,7 @@ interface AppContextValue {
   // Auth
   login: (email: string, password: string) => { ok: boolean; error?: string; user?: User };
   loginAsDemoUser: (userId: string) => User | null;
+  syncAuthenticatedUser: (backendUser: BackendUser) => User;
   register: (params: {
     name: string;
     email: string;
@@ -333,500 +336,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Hydrate from localStorage on client mount
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      try {
-        const savedState = localStorage.getItem(STORAGE_KEY_STATE);
-        if (savedState) {
-          const parsed = JSON.parse(savedState) as Partial<PersistedState>;
-          const defaults = getInitialPersistedState();
-          const alreadyMigratedCategories =
-            localStorage.getItem(STORAGE_KEY_CATEGORIES_ECOBLUEHER_V1) === '1';
-
-          let normalizedCategories = ensureDefaultCategory(
-            alreadyMigratedCategories
-              ? (parsed.categories ?? defaults.categories)
-              : defaults.categories
-          );
-
-          const legacyCatMap: Record<string, string> = {
-            'cat-lighting': 'cat-ecoblueher',
-            'cat-apothecary': 'cat-natural-products',
-            'cat-serums': 'cat-natural-products',
-            'cat-candles': 'cat-perfume',
-            'cat-ceramics': 'cat-kitchen',
-            'cat-textiles': 'cat-ecoblueher',
-          };
-
-          const rawProducts = parsed.products ?? defaults.products;
-          const remappedProducts = alreadyMigratedCategories
-            ? rawProducts
-            : rawProducts.map((p) => {
-                const mapped = Array.from(
-                  new Set(p.categoryIds.map((id) => legacyCatMap[id] ?? id))
-                );
-                return { ...p, categoryIds: mapped };
-              });
-
-          const alreadyMigratedHomepageV2 =
-            localStorage.getItem(STORAGE_KEY_HOMEPAGE_SECTIONS_V2) === '1';
-
-          let normalizedProducts = ensureProductCategories(
-            remappedProducts,
-            normalizedCategories
-          );
-          if (!alreadyMigratedHomepageV2) {
-            const existingProductIds = new Set(normalizedProducts.map((p) => p.id));
-            const missingSeedProducts = defaults.products.filter(
-              (p) => !existingProductIds.has(p.id)
-            );
-            normalizedProducts = ensureProductCategories(
-              [...normalizedProducts, ...missingSeedProducts],
-              normalizedCategories
-            );
-          }
-
-          const alreadySeededVariableV1 =
-            localStorage.getItem(STORAGE_KEY_VARIABLE_PRODUCTS_SEED_V1) === '1';
-          if (!alreadySeededVariableV1) {
-            const existingIds = new Set(normalizedProducts.map((p) => p.id));
-            const variableSeeds = defaults.products.filter(
-              (p) => p.productType === 'variable' && !existingIds.has(p.id)
-            );
-            if (variableSeeds.length > 0) {
-              normalizedProducts = ensureProductCategories(
-                [...variableSeeds, ...normalizedProducts],
-                normalizedCategories
-              );
-            }
-            localStorage.setItem(STORAGE_KEY_VARIABLE_PRODUCTS_SEED_V1, '1');
-          }
-
-          const alreadySeededVariableV2 =
-            localStorage.getItem(STORAGE_KEY_VARIABLE_PRODUCTS_SEED_V2) === '1';
-          if (!alreadySeededVariableV2) {
-            const seedById = new Map(defaults.products.map((p) => [p.id, p]));
-            // Upgrade prod-linen-tunic if it still has the older 2-color / 6-variation seed
-            normalizedProducts = normalizedProducts.map((p) => {
-              if (p.id === 'prod-linen-tunic' && (p.variations?.length ?? 0) <= 6) {
-                const upgraded = seedById.get('prod-linen-tunic');
-                if (upgraded) return upgraded;
-              }
-              return p;
-            });
-
-            const existingIds = new Set(normalizedProducts.map((p) => p.id));
-            const newVariableSeeds = defaults.products.filter(
-              (p) => p.productType === 'variable' && !existingIds.has(p.id)
-            );
-            if (newVariableSeeds.length > 0) {
-              normalizedProducts = ensureProductCategories(
-                [...newVariableSeeds, ...normalizedProducts],
-                normalizedCategories
-              );
-            }
-            localStorage.setItem(STORAGE_KEY_VARIABLE_PRODUCTS_SEED_V2, '1');
-          }
-
-          const alreadySeededWholesaleV1 =
-            localStorage.getItem(STORAGE_KEY_WHOLESALE_PRICING_V1) === '1';
-          if (!alreadySeededWholesaleV1) {
-            const seedById = new Map(defaults.products.map((p) => [p.id, p]));
-            normalizedProducts = normalizedProducts.map((p) => {
-              const seedMatch = seedById.get(p.id);
-              if (!seedMatch) return p;
-              const nextVars =
-                p.variations && seedMatch.variations
-                  ? p.variations.map((v) => {
-                      const seedVar = seedMatch.variations?.find((sv) => sv.id === v.id);
-                      return v.wholesalePrice != null
-                        ? v
-                        : { ...v, wholesalePrice: seedVar?.wholesalePrice ?? null };
-                    })
-                  : p.variations;
-              return {
-                ...p,
-                wholesalePrice:
-                  p.wholesalePrice !== undefined ? p.wholesalePrice : (seedMatch.wholesalePrice ?? null),
-                wholesaleMinQty: p.wholesaleMinQty ?? seedMatch.wholesaleMinQty ?? DEFAULT_WHOLESALE_MIN_ORDER_QTY,
-                variations: nextVars,
-              };
-            });
-            localStorage.setItem(STORAGE_KEY_WHOLESALE_PRICING_V1, '1');
-          }
-          const savedPayouts = (parsed.payoutRequests ?? defaults.payoutRequests).map((p) => ({
-            ...p,
-            source: p.source ?? 'affiliate',
-          }));
-          const alreadySeededV2 = localStorage.getItem(STORAGE_KEY_PAYOUT_SEED_V2) === '1';
-
-          // One-time merge of new demo payouts & default user payout preferences for existing localStorage sessions
-          let mergedPayouts = savedPayouts;
-          let mergedUsers = parsed.users ?? defaults.users;
-          if (!alreadySeededV2) {
-            const existingIds = new Set(savedPayouts.map((p) => p.id));
-            const missingDemoPayouts = defaults.payoutRequests.filter((p) => !existingIds.has(p.id));
-            mergedPayouts = [...missingDemoPayouts, ...savedPayouts];
-
-            const seedPrefById = new Map(
-              defaults.users
-                .filter((u) => u.payoutPreference)
-                .map((u) => [u.id, u.payoutPreference!])
-            );
-            mergedUsers = mergedUsers.map((u) =>
-              u.payoutPreference ? u : { ...u, payoutPreference: seedPrefById.get(u.id) }
-            );
-            localStorage.setItem(STORAGE_KEY_PAYOUT_SEED_V2, '1');
-          }
-
-          const alreadySeededLinksV2 =
-            localStorage.getItem(STORAGE_KEY_AFFILIATE_LINKS_SEED_V2) === '1';
-          const savedLinks = parsed.affiliateLinks ?? defaults.affiliateLinks;
-          let mergedLinks = savedLinks;
-          if (!alreadySeededLinksV2) {
-            const existingLinkIds = new Set(savedLinks.map((l) => l.id));
-            const missingDemoLinks = defaults.affiliateLinks.filter(
-              (l) => !existingLinkIds.has(l.id)
-            );
-            mergedLinks = [...savedLinks, ...missingDemoLinks];
-            localStorage.setItem(STORAGE_KEY_AFFILIATE_LINKS_SEED_V2, '1');
-          }
-
-          let mergedSlides = parsed.slides ?? defaults.slides;
-          if (!alreadyMigratedCategories) {
-            normalizedCategories = ensureDefaultCategory(defaults.categories);
-            mergedLinks = mergedLinks.map((link) => {
-              if (link.targetType !== 'category' || !link.targetId) return link;
-              if (link.targetId === 'cat-apothecary') {
-                return {
-                  ...link,
-                  targetId: 'cat-natural-products',
-                  targetLabel: 'Natural & products',
-                  url: link.url.replace('botanical-apothecary', 'natural-and-products'),
-                };
-              }
-              if (link.targetId === 'cat-ceramics') {
-                return {
-                  ...link,
-                  targetId: 'cat-perfume',
-                  targetLabel: 'Perfume',
-                  url: link.url.replace('ceramics-and-objects', 'perfume'),
-                };
-              }
-              return link;
-            });
-            mergedSlides = mergedSlides.map((slide) =>
-              slide.buttonLink.includes('botanical-apothecary')
-                ? {
-                    ...slide,
-                    buttonText: 'Shop Natural Products',
-                    buttonLink: '/shop?category=natural-and-products',
-                  }
-                : slide
-            );
-            localStorage.setItem(STORAGE_KEY_CATEGORIES_ECOBLUEHER_V1, '1');
-          }
-
-          const alreadyMigratedBrand =
-            localStorage.getItem(STORAGE_KEY_BRAND_ECOBLUEHER_V1) === '1';
-          let mergedSettings = { ...defaults.settings, ...(parsed.settings ?? {}) };
-          let mergedPages = parsed.pages ?? defaults.pages;
-          let mergedGateways = parsed.paymentGateways ?? defaults.paymentGateways;
-
-          if (!alreadyMigratedBrand) {
-            if (mergedSettings.storeName === 'Dar Atlas') {
-              mergedSettings = { ...mergedSettings, storeName: 'ecoblueher' };
-            }
-            if (mergedSettings.supportEmail === 'concierge@daratlas.ma') {
-              mergedSettings = { ...mergedSettings, supportEmail: 'concierge@ecoblueher.ma' };
-            }
-            if (mergedSettings.smtpHost === 'smtp.daratlas.ma') {
-              mergedSettings = { ...mergedSettings, smtpHost: 'smtp.ecoblueher.ma' };
-            }
-            if (mergedSettings.smtpFromName === 'Dar Atlas Concierge') {
-              mergedSettings = { ...mergedSettings, smtpFromName: 'ecoblueher Concierge' };
-            }
-            if (mergedSettings.smtpFromEmail === 'orders@daratlas.ma') {
-              mergedSettings = { ...mergedSettings, smtpFromEmail: 'orders@ecoblueher.ma' };
-            }
-            mergedPages = mergedPages.map((pg) => ({
-              ...pg,
-              title: pg.title.replace(/Dar Atlas/g, 'ecoblueher'),
-              content: pg.content.replace(/Dar Atlas/g, 'ecoblueher'),
-            }));
-            mergedGateways = mergedGateways.map((gw) =>
-              gw.details ? { ...gw, details: gw.details.replace(/Dar Atlas/g, 'ecoblueher') } : gw
-            );
-            localStorage.setItem(STORAGE_KEY_BRAND_ECOBLUEHER_V1, '1');
-          }
-
-          const mergedHomepageBlocks = alreadyMigratedHomepageV2
-            ? (parsed.homepageBlocks ?? defaults.homepageBlocks)
-            : defaults.homepageBlocks;
-          if (!alreadyMigratedHomepageV2) {
-            localStorage.setItem(STORAGE_KEY_HOMEPAGE_SECTIONS_V2, '1');
-          }
-
-          const alreadyMigratedCategoryImages =
-            localStorage.getItem(STORAGE_KEY_CATEGORY_IMAGES_V1) === '1';
-          if (!alreadyMigratedCategoryImages) {
-            const seedImageById = new Map(
-              defaults.categories
-                .filter((c) => c.featuredImage)
-                .map((c) => [c.id, c.featuredImage!])
-            );
-            normalizedCategories = normalizedCategories.map((c) =>
-              c.featuredImage ? c : { ...c, featuredImage: seedImageById.get(c.id) }
-            );
-            localStorage.setItem(STORAGE_KEY_CATEGORY_IMAGES_V1, '1');
-          }
-
-          let finalHomepageBlocks = mergedHomepageBlocks;
-          const alreadySeededCategoryProductsV1 =
-            localStorage.getItem(STORAGE_KEY_CATEGORY_PRODUCTS_SEED_V1) === '1';
-          if (!alreadySeededCategoryProductsV1) {
-            const existingProductIds = new Set(normalizedProducts.map((p) => p.id));
-            const existingSlugs = new Set(normalizedProducts.map((p) => p.slug));
-            const missingSeedProducts = ensureProductCategories(
-              defaults.products
-                .filter((p) => !existingProductIds.has(p.id) && !existingSlugs.has(p.slug))
-                .map((p) => normalizeProductSummaryFields(p)),
-              normalizedCategories
-            );
-            if (missingSeedProducts.length > 0) {
-              normalizedProducts = [...normalizedProducts, ...missingSeedProducts];
-            }
-
-            const seedCatImageById = new Map(
-              defaults.categories
-                .filter((c) => c.featuredImage)
-                .map((c) => [c.id, c.featuredImage!])
-            );
-            normalizedCategories = normalizedCategories.map((c) =>
-              c.featuredImage ? c : { ...c, featuredImage: seedCatImageById.get(c.id) }
-            );
-
-            finalHomepageBlocks = finalHomepageBlocks.map((blk) =>
-              blk.id === 'blk-flash' && blk.flashEndsAt === '2026-12-06T23:59:59Z'
-                ? { ...blk, flashEndsAt: '2026-12-31T23:59:59Z' }
-                : blk
-            );
-            localStorage.setItem(STORAGE_KEY_CATEGORY_PRODUCTS_SEED_V1, '1');
-          }
-
-          const alreadyRemovedCraftStory =
-            localStorage.getItem(STORAGE_KEY_REMOVE_CRAFT_STORY_V1) === '1';
-          if (!alreadyRemovedCraftStory) {
-            finalHomepageBlocks = finalHomepageBlocks.filter(
-              (blk) => blk.id !== 'blk-story' && blk.type !== 'craft_story'
-            );
-            localStorage.setItem(STORAGE_KEY_REMOVE_CRAFT_STORY_V1, '1');
-          }
-
-          const alreadyMigratedShippingNoTva =
-            localStorage.getItem(STORAGE_KEY_SHIPPING_NO_TVA_V1) === '1';
-          if (!alreadyMigratedShippingNoTva) {
-            mergedSettings = {
-              ...mergedSettings,
-              vatRate: 0,
-              freeShippingByQtyEnabled: true,
-              freeShippingMinQty:
-                typeof mergedSettings.freeShippingMinQty === 'number' &&
-                mergedSettings.freeShippingMinQty > 0
-                  ? mergedSettings.freeShippingMinQty
-                  : 5,
-              freeShippingThreshold:
-                mergedSettings.freeShippingThreshold === 800
-                  ? 0
-                  : mergedSettings.freeShippingThreshold,
-            };
-            localStorage.setItem(STORAGE_KEY_SHIPPING_NO_TVA_V1, '1');
-          }
-
-          const alreadyMigratedGreenTheme =
-            localStorage.getItem(STORAGE_KEY_STOREFRONT_GREEN_THEME_V1) === '1';
-          if (!alreadyMigratedGreenTheme) {
-            finalHomepageBlocks = finalHomepageBlocks.map((blk) => {
-              if (blk.type === 'flash_sales') {
-                return {
-                  ...blk,
-                  itemCount: blk.itemCount < 5 ? 8 : blk.itemCount,
-                  displayMode: blk.displayMode ?? 'carousel',
-                  columns: blk.columns ?? 5,
-                  accentColor: blk.accentColor ?? '#059669',
-                  cardStyle: blk.cardStyle ?? 'inherit',
-                };
-              }
-              if (blk.type === 'category_showcase') {
-                const isNatural = blk.id === 'blk-cat-2' || blk.categoryId === 'cat-natural-products';
-                return {
-                  ...blk,
-                  itemCount: blk.itemCount <= 3 ? (blk.id === 'blk-cat-1' ? 10 : 8) : blk.itemCount,
-                  displayMode: blk.displayMode ?? (isNatural ? 'carousel' : 'grid'),
-                  columns: blk.columns ?? 5,
-                  backgroundColor: blk.backgroundColor ?? (isNatural ? '#f0fdf4' : 'transparent'),
-                  cardStyle: blk.cardStyle ?? 'inherit',
-                };
-              }
-              return blk;
-            });
-            localStorage.setItem(STORAGE_KEY_STOREFRONT_GREEN_THEME_V1, '1');
-          }
-
-          mergedSettings = {
-            ...mergedSettings,
-            wholesaleMinOrderQty:
-              typeof mergedSettings.wholesaleMinOrderQty === 'number' &&
-              mergedSettings.wholesaleMinOrderQty >= 1
-                ? Math.floor(mergedSettings.wholesaleMinOrderQty)
-                : DEFAULT_WHOLESALE_MIN_ORDER_QTY,
-            categoryMlmRules: Array.isArray(mergedSettings.categoryMlmRules)
-              ? mergedSettings.categoryMlmRules
-              : [],
-            storefrontTheme: mergeStorefrontTheme(mergedSettings.storefrontTheme),
-            shopMegaMenu: mergeShopMegaMenuConfig(mergedSettings.shopMegaMenu),
-          };
-
-          const seedUserById = new Map(defaults.users.map((u) => [u.id, u]));
-          mergedUsers = mergedUsers.map((u) =>
-            u.programBalances
-              ? u
-              : {
-                  ...u,
-                  programBalances: hydrateUserProgramBalances(u, seedUserById.get(u.id)),
-                }
-          );
-
-          setState({
-            ...defaults,
-            ...parsed,
-            users: mergedUsers,
-            categories: normalizedCategories,
-            products: normalizedProducts,
-            affiliateLinks: mergedLinks,
-            payoutRequests: mergedPayouts,
-            slides: mergedSlides,
-            homepageBlocks: finalHomepageBlocks,
-            pages: mergedPages,
-            paymentGateways: mergedGateways,
-            settings: mergedSettings,
-          });
-          if (parsed.settings?.currency) {
-            setCurrencyState(parsed.settings.currency);
-          }
-        }
-
-        const savedCurrency = localStorage.getItem(STORAGE_KEY_CURRENCY);
-        if (
-          savedCurrency &&
-          (SUPPORTED_CURRENCIES as readonly string[]).includes(savedCurrency)
-        ) {
-          setCurrencyState(savedCurrency as CurrencyCode);
-        }
-
-        const savedRatesRaw = localStorage.getItem(STORAGE_KEY_EXCHANGE_RATES);
-        if (savedRatesRaw) {
-          const parsedRates = JSON.parse(savedRatesRaw) as Partial<ExchangeRatesSnapshot>;
-          if (parsedRates && parsedRates.rates) {
-            const cleanRates = sanitizeExchangeRates(parsedRates.rates);
-            setActiveExchangeRates(cleanRates);
-            setExchangeRates({
-              base: 'MAD',
-              rates: cleanRates,
-              provider: parsedRates.provider || 'ExchangeRate-API (Free Open Access)',
-              fetchedAt: parsedRates.fetchedAt || new Date().toISOString(),
-              source: parsedRates.source === 'live' ? 'live' : 'fallback',
-            });
-          }
-        }
-
-        const savedSession = localStorage.getItem(STORAGE_KEY_SESSION);
-        if (savedSession) {
-          setSessionUserId(savedSession);
-        }
-
-        const savedCart = localStorage.getItem(STORAGE_KEY_CART);
-        if (savedCart) {
-          setCart(JSON.parse(savedCart) as CartItem[]);
-        }
-
-        const savedWholesaleCart = localStorage.getItem(STORAGE_KEY_WHOLESALE_CART);
-        if (savedWholesaleCart) {
-          setWholesaleCart(JSON.parse(savedWholesaleCart) as CartItem[]);
-        }
-
-        const savedAff = localStorage.getItem(STORAGE_KEY_AFFILIATE);
-        if (savedAff) {
-          const parsedAff = JSON.parse(savedAff) as AffiliateAttribution;
-          if (parsedAff.expiresAt > Date.now()) {
-            setAttribution(parsedAff);
-          } else {
-            localStorage.removeItem(STORAGE_KEY_AFFILIATE);
-          }
-        }
-
-        const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
-        if (savedTheme === 'dark') {
-          setDarkMode(true);
-          document.documentElement.classList.add('dark');
-        }
-      } catch {
-        // Fallback safely to seed state
-      } finally {
-        setHydrated(true);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Persist core state whenever it changes post-hydration
-  useEffect(() => {
-    if (!hydrated) return;
+  // Hydrate 100% from real PostgreSQL via NestJS /api/v1/bootstrap
+  const refreshFromDatabase = useCallback(async () => {
     try {
-      localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [state, hydrated]);
+      const data = await apiFetch<{
+        currentUserId: string | null;
+        state: Partial<PersistedState>;
+      }>('/api/v1/bootstrap', { cache: 'no-store' });
 
-  // Live cross-tab sync so Admin order status changes immediately alert open Customer Portal tabs
-  useEffect(() => {
-    if (!hydrated) return;
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY_STATE || !event.newValue) return;
-      try {
-        const parsed = JSON.parse(event.newValue) as Partial<PersistedState>;
+      if (data?.state) {
         const defaults = getInitialPersistedState();
-        const normalizedCategories = ensureDefaultCategory(
-          parsed.categories ?? defaults.categories
-        );
-        const normalizedProducts = ensureProductCategories(
-          parsed.products ?? defaults.products,
-          normalizedCategories
-        );
+        const nextSettings: StoreSettings = {
+          ...defaults.settings,
+          ...(data.state.settings ?? {}),
+          storefrontTheme: mergeStorefrontTheme(data.state.settings?.storefrontTheme),
+          shopMegaMenu: mergeShopMegaMenuConfig(data.state.settings?.shopMegaMenu),
+        };
         setState({
           ...defaults,
-          ...parsed,
-          categories: normalizedCategories,
-          products: normalizedProducts,
-          payoutRequests: (parsed.payoutRequests ?? defaults.payoutRequests).map((p) => ({
-            ...p,
-            source: p.source ?? 'affiliate',
-          })),
-          settings: { ...defaults.settings, ...(parsed.settings ?? {}) },
+          ...data.state,
+          settings: nextSettings,
         });
-      } catch {
-        // Ignore malformed cross-tab payloads
+        setSessionUserId(data.currentUserId ?? null);
       }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, [hydrated]);
+    } catch {
+      // Backend temporarily unreachable
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    try {
+      localStorage.removeItem(STORAGE_KEY_STATE);
+      localStorage.removeItem(STORAGE_KEY_SESSION);
+
+      const savedCurrency = localStorage.getItem(STORAGE_KEY_CURRENCY);
+      if (savedCurrency && (SUPPORTED_CURRENCIES as readonly string[]).includes(savedCurrency)) {
+        setCurrencyState(savedCurrency as CurrencyCode);
+      }
+      const savedCart = localStorage.getItem(STORAGE_KEY_CART);
+      if (savedCart) setCart(JSON.parse(savedCart) as CartItem[]);
+      const savedWholesaleCart = localStorage.getItem(STORAGE_KEY_WHOLESALE_CART);
+      if (savedWholesaleCart) setWholesaleCart(JSON.parse(savedWholesaleCart) as CartItem[]);
+      const savedAff = localStorage.getItem(STORAGE_KEY_AFFILIATE);
+      if (savedAff) {
+        const parsedAff = JSON.parse(savedAff) as AffiliateAttribution;
+        if (parsedAff.expiresAt > Date.now()) setAttribution(parsedAff);
+        else localStorage.removeItem(STORAGE_KEY_AFFILIATE);
+      }
+      const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
+      if (savedTheme === 'dark') {
+        setDarkMode(true);
+        document.documentElement.classList.add('dark');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    refreshFromDatabase().finally(() => {
+      if (active) setHydrated(true);
+    });
+    return () => { active = false; };
+  }, [refreshFromDatabase]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -1111,10 +682,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [state.users, state.settings.affiliateAutoApprove, state.settings.storeName, attribution, showToast]
   );
 
+  const syncAuthenticatedUser = useCallback(
+    (backendUser: BackendUser): User => {
+      const mapped: User = {
+        id: backendUser.id,
+        name: backendUser.name,
+        email: backendUser.email,
+        password: '',
+        phone: backendUser.phone || '',
+        role: backendUser.role,
+        status: backendUser.status,
+        referralCode: backendUser.referralCode,
+        sponsorId: backendUser.sponsorId ?? null,
+        affiliateStatus: backendUser.affiliateStatus,
+        affiliateCommissionOverride:
+          backendUser.affiliateCommissionOverride != null
+            ? Number(backendUser.affiliateCommissionOverride)
+            : undefined,
+        affiliateCommissionType: backendUser.affiliateCommissionType ?? undefined,
+        walletBalance: Number(backendUser.walletBalance ?? 0),
+        programBalances: backendUser.programBalances ?? { affiliate: 0, mlm: 0, cashback: 0 },
+        payoutPreference: backendUser.payoutPreference ?? undefined,
+        createdAt: backendUser.createdAt,
+        addresses: backendUser.addresses ?? [],
+      };
+      setState((prev) => {
+        const exists = prev.users.some((u) => u.id === mapped.id);
+        return {
+          ...prev,
+          users: exists
+            ? prev.users.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
+            : [...prev.users, mapped],
+        };
+      });
+      setSessionUserId(mapped.id);
+      void refreshFromDatabase();
+      showToast(`Signed in as ${mapped.name}`);
+      return mapped;
+    },
+    [showToast, refreshFromDatabase]
+  );
+
   const logout = useCallback(() => {
     setSessionUserId(null);
+    logoutWithApi().catch(() => {}).finally(() => {
+      void refreshFromDatabase();
+    });
     showToast('Signed out', 'info');
-  }, [showToast]);
+  }, [showToast, refreshFromDatabase]);
 
   const updateProfile = useCallback(
     (updates: Partial<Pick<User, 'name' | 'phone' | 'addresses'>>) => {
@@ -2926,21 +2541,76 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  // CMS & Settings
+  // CMS & Settings (persisted directly to PostgreSQL via NestJS API)
   const saveSlides = useCallback(
     (slides: HeroSlide[]) => {
       setState((prev) => ({ ...prev, slides }));
-      showToast('Homepage slides updated');
+      void apiFetch('/api/v1/admin/cms/slides', {
+        method: 'PUT',
+        body: JSON.stringify({
+          slides: slides.map((s, idx) => ({
+            id: s.id,
+            title: s.title,
+            subtitle: s.subtitle,
+            buttonText: s.buttonText,
+            buttonLink: s.buttonLink,
+            image: s.image,
+            active: s.active,
+            sortOrder: s.order ?? idx + 1,
+          })),
+        }),
+      })
+        .then(() => {
+          showToast('Homepage slides saved to database');
+          void refreshFromDatabase();
+        })
+        .catch((err: unknown) => {
+          showToast(err instanceof Error ? err.message : 'Failed to save slides', 'error');
+        });
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const saveHomepageBlocks = useCallback(
     (homepageBlocks: HomepageBlock[]) => {
       setState((prev) => ({ ...prev, homepageBlocks }));
-      showToast('Homepage layout updated');
+      void apiFetch('/api/v1/admin/cms/blocks', {
+        method: 'PUT',
+        body: JSON.stringify({
+          blocks: homepageBlocks.map((b, idx) => ({
+            id: b.id,
+            type: b.type,
+            title: b.title,
+            subtitle: b.subtitle ?? '',
+            active: b.active,
+            sortOrder: b.order ?? idx + 1,
+            itemCount: b.itemCount ?? 6,
+            categoryId: b.categoryId ?? null,
+            categoryIds: b.categoryIds,
+            ctaLabel: b.ctaLabel ?? null,
+            ctaHref: b.ctaHref ?? null,
+            flashEndsAt: b.flashEndsAt ?? null,
+            flashBadgeText: b.flashBadgeText ?? null,
+            flashProductIds: b.flashProductIds,
+            displayMode: b.displayMode ?? null,
+            columns: b.columns ?? null,
+            accentColor: b.accentColor ?? null,
+            backgroundColor: b.backgroundColor ?? null,
+            cardStyle: b.cardStyle ?? null,
+            showStockBar: b.showStockBar ?? null,
+            showBuyNow: b.showBuyNow ?? null,
+          })),
+        }),
+      })
+        .then(() => {
+          showToast('Homepage layout & sections saved to database');
+          void refreshFromDatabase();
+        })
+        .catch((err: unknown) => {
+          showToast(err instanceof Error ? err.message : 'Failed to save homepage sections', 'error');
+        });
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const saveStorefrontTheme = useCallback(
@@ -2948,14 +2618,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const normalized = mergeStorefrontTheme(theme);
       setState((prev) => ({
         ...prev,
-        settings: {
-          ...prev.settings,
-          storefrontTheme: normalized,
-        },
+        settings: { ...prev.settings, storefrontTheme: normalized },
       }));
-      showToast('Storefront appearance & card design saved');
+      void apiFetch('/api/v1/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ storefrontTheme: normalized }),
+      })
+        .then(() => {
+          showToast('Storefront appearance & card design saved to database');
+          void refreshFromDatabase();
+        })
+        .catch((err: unknown) => {
+          showToast(err instanceof Error ? err.message : 'Failed to save storefront theme', 'error');
+        });
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const saveShopMegaMenu = useCallback(
@@ -2963,14 +2640,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const normalized = mergeShopMegaMenuConfig(config);
       setState((prev) => ({
         ...prev,
-        settings: {
-          ...prev.settings,
-          shopMegaMenu: normalized,
-        },
+        settings: { ...prev.settings, shopMegaMenu: normalized },
       }));
-      showToast('Shop mega menu configuration saved');
+      void apiFetch('/api/v1/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ shopMegaMenu: normalized }),
+      })
+        .then(() => {
+          showToast('Shop mega menu configuration saved to database');
+          void refreshFromDatabase();
+        })
+        .catch((err: unknown) => {
+          showToast(err instanceof Error ? err.message : 'Failed to save mega menu', 'error');
+        });
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const savePage = useCallback(
@@ -2981,9 +2665,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           p.id === page.id ? { ...page, updatedAt: new Date().toISOString() } : p
         ),
       }));
-      showToast('Page content saved');
+      void apiFetch('/api/v1/admin/cms/pages', {
+        method: 'PUT',
+        body: JSON.stringify({
+          slug: page.slug,
+          title: page.title,
+          excerpt: page.excerpt,
+          content: page.content,
+        }),
+      })
+        .then(() => {
+          showToast('Page content saved to database');
+          void refreshFromDatabase();
+        })
+        .catch((err: unknown) => {
+          showToast(err instanceof Error ? err.message : 'Failed to save page content', 'error');
+        });
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const submitContactMessage = useCallback(
@@ -3074,6 +2773,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         showToast,
         login,
         loginAsDemoUser,
+        syncAuthenticatedUser,
         register,
         logout,
         updateProfile,

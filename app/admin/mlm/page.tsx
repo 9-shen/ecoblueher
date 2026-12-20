@@ -237,7 +237,7 @@ export default function AdminReferralNetworkPage() {
     () =>
       Math.max(
         5,
-        getMaxConfiguredMlmDepth(previewDefaultLevels, previewCategoryRules) + 1
+        getMaxConfiguredMlmDepth(previewDefaultLevels, previewCategoryRules)
       ),
     [previewDefaultLevels, previewCategoryRules]
   );

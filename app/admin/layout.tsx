@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { SUPPORTED_CURRENCIES } from '@/lib/exchange-rates';
+import { mergeDashboardTheme } from '@/lib/storefront-theme';
 import { useApp } from '@/lib/store';
 
 const ADMIN_NAV = [
@@ -133,6 +134,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
+  const dashTheme = mergeDashboardTheme(state.settings.storefrontTheme?.dashboardTheme);
+  const dashCssVars = {
+    '--dash-sidebar-bg': dashTheme.sidebarBg,
+    '--dash-active-bg': dashTheme.sidebarActiveBg,
+    '--dash-active-text': dashTheme.sidebarActiveText,
+    '--dash-hover-bg': dashTheme.sidebarHoverBg,
+    '--dash-hover-text': dashTheme.sidebarHoverText,
+    '--dash-btn-bg': dashTheme.buttonBg,
+    '--dash-btn-hover': dashTheme.buttonHoverBg,
+    '--dash-link': dashTheme.linkColor,
+    '--dash-link-hover': dashTheme.linkHoverColor,
+    '--dash-accent-soft': dashTheme.accentSoftBg,
+  } as React.CSSProperties;
+
   const renderNavLinks = (onSelect?: () => void) => (
     <nav aria-label="Admin navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
       {ADMIN_NAV.map((item) => {
@@ -151,10 +166,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             href={item.href}
             onClick={onSelect}
             title={collapsed ? item.label : undefined}
-            className={`flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors whitespace-nowrap ${
-              active
-                ? 'bg-slate-900 text-white dark:bg-teal-800 dark:text-white font-medium'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+            className={`flex items-center gap-3 px-3 py-2 text-sm rounded-lg whitespace-nowrap ${
+              active ? 'admin-nav-link-active' : 'admin-nav-link'
             }`}
           >
             <Icon className="w-4 h-4 shrink-0" />
@@ -166,10 +179,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div
+      style={dashCssVars}
+      className="admin-themed min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+    >
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-all duration-150 ${
+        className={`admin-sidebar hidden lg:flex flex-col shrink-0 border-r border-slate-200 dark:border-slate-800 transition-all duration-150 ${
           collapsed ? 'w-16' : 'w-64'
         }`}
       >
@@ -260,7 +276,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <Menu className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 hidden sm:inline">Admin</span>
+              <span className="admin-accent-pill px-2 py-0.5 rounded-full text-[11px] font-semibold hidden sm:inline">
+                Admin
+              </span>
               <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
               <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {currentSection}

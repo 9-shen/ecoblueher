@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -21,6 +21,7 @@ import {
   Table2,
   Workflow,
 } from 'lucide-react';
+import { apiFetch } from '@/lib/api-client';
 import {
   CORE_LIB_MODULES,
   extractSchemaRelations,
@@ -49,9 +50,26 @@ export function DevSpaceView() {
   const [selectedTableName, setSelectedTableName] = useState<string>('orders');
   const [erdFocusedTable, setErdFocusedTable] = useState<string>('orders');
   const [relationSearch, setRelationSearch] = useState('');
-  const [ddlFormat, setDdlFormat] = useState<'sql' | 'prisma'>('sql');
+  const [ddlFormat, setDdlFormat] = useState<'supabase' | 'sql' | 'prisma'>('supabase');
   const [ddlScope, setDdlScope] = useState<'all' | string>('all');
+  const [supabaseSqlFromApi, setSupabaseSqlFromApi] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ sql: string }>('/api/v1/admin/settings/supabase-schema-sql')
+      .then((res) => {
+        if (active && res?.sql) {
+          setSupabaseSqlFromApi(res.sql);
+        }
+      })
+      .catch(() => {
+        // Fallback to generated PostgreSQL DDL when offline or non-super_admin
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [routeAreaFilter, setRouteAreaFilter] = useState<
     'all' | 'Storefront' | 'Customer Portal' | 'Admin Back Office' | 'API Endpoint'
   >('all');
@@ -145,7 +163,26 @@ export function DevSpaceView() {
     );
   }, [allRelations, relationSearch]);
 
+  const supabaseReadySql = useMemo(() => {
+    if (supabaseSqlFromApi) return supabaseSqlFromApi;
+    return [
+      '-- ============================================================================',
+      '-- EcoBlueHer E-Commerce — PostgreSQL Schema for Self-Hosted Supabase',
+      '-- Target Database : postgres (Supabase default) | Schema: public',
+      '-- ============================================================================',
+      'SET search_path TO public;',
+      '',
+      generatePostgresSql(SCHEMA_TABLES, SCHEMA_ENUMS),
+      '',
+      "NOTIFY pgrst, 'reload schema';",
+      '',
+    ].join('\n');
+  }, [supabaseSqlFromApi]);
+
   const generatedDdl = useMemo(() => {
+    if (ddlFormat === 'supabase') {
+      return supabaseReadySql;
+    }
     const targetTables =
       ddlScope === 'all'
         ? SCHEMA_TABLES
@@ -154,7 +191,7 @@ export function DevSpaceView() {
     return ddlFormat === 'sql'
       ? generatePostgresSql(targetTables, targetEnums)
       : generatePrismaSchema(targetTables, targetEnums);
-  }, [ddlFormat, ddlScope]);
+  }, [ddlFormat, ddlScope, supabaseReadySql]);
 
   const filteredRoutes = useMemo(() => {
     const q = routeSearch.trim().toLowerCase();
@@ -185,7 +222,11 @@ export function DevSpaceView() {
       await navigator.clipboard.writeText(generatedDdl);
       setCopiedCode(true);
       showToast(
-        ddlFormat === 'sql' ? 'PostgreSQL DDL copied to clipboard' : 'Prisma schema copied to clipboard',
+        ddlFormat === 'supabase'
+          ? 'Self-Hosted Supabase SQL copied — paste into Supabase SQL Editor'
+          : ddlFormat === 'sql'
+            ? 'PostgreSQL DDL copied to clipboard'
+            : 'Prisma schema copied to clipboard',
         'success'
       );
       setTimeout(() => setCopiedCode(false), 1800);
@@ -194,13 +235,8 @@ export function DevSpaceView() {
     }
   };
 
-  const handleDownloadDdl = () => {
-    const ext = ddlFormat === 'sql' ? 'sql' : 'prisma';
-    const fileName =
-      ddlScope === 'all'
-        ? `ecoblueher-schema.${ext}`
-        : `ecoblueher-${ddlScope}.${ext}`;
-    const blob = new Blob([generatedDdl], { type: 'text/plain;charset=utf-8' });
+  const triggerTextDownload = (content: string, fileName: string) => {
+    const blob = new Blob([content], { type: 'text/sql;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -210,6 +246,19 @@ export function DevSpaceView() {
     a.remove();
     URL.revokeObjectURL(url);
     showToast(`Downloaded ${fileName}`, 'success');
+  };
+
+  const handleDownloadDdl = () => {
+    if (ddlFormat === 'supabase') {
+      triggerTextDownload(supabaseReadySql, 'ecoblueher-supabase-schema.sql');
+      return;
+    }
+    const ext = ddlFormat === 'sql' ? 'sql' : 'prisma';
+    const fileName =
+      ddlScope === 'all'
+        ? `ecoblueher-schema.${ext}`
+        : `ecoblueher-${ddlScope}.${ext}`;
+    triggerTextDownload(generatedDdl, fileName);
   };
 
   const tabs: Array<{ id: DevSpaceTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -236,18 +285,27 @@ export function DevSpaceView() {
             exportable PostgreSQL / Prisma DDL for {state.settings.storeName}.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => triggerTextDownload(supabaseReadySql, 'ecoblueher-supabase-schema.sql')}
+            data-testid="download-supabase-sql-btn"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 rounded-md cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download Supabase SQL
+          </button>
           <button
             type="button"
             onClick={() => {
               setActiveTab('ddl');
-              setDdlFormat('sql');
+              setDdlFormat('supabase');
               setDdlScope('all');
             }}
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md cursor-pointer"
           >
             <Code2 className="w-3.5 h-3.5" />
-            Export SQL / Prisma
+            SQL &amp; Prisma DDL
           </button>
         </div>
       </div>
@@ -1092,80 +1150,130 @@ export function DevSpaceView() {
 
       {/* TAB 4: SQL & PRISMA DDL */}
       {activeTab === 'ddl' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label="DDL output format"
-                className="inline-flex p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-              >
-                <button
-                  type="button"
-                  onClick={() => setDdlFormat('sql')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded cursor-pointer transition-colors ${
-                    ddlFormat === 'sql'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  PostgreSQL DDL (.sql)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDdlFormat('prisma')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded cursor-pointer transition-colors ${
-                    ddlFormat === 'prisma'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  Prisma Schema (.prisma)
-                </button>
+        <div className="space-y-4">
+          {/* 3-Step Self-Hosted Supabase Import Banner */}
+          <div className="bg-teal-950/5 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-800/70 rounded-xl p-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1.5">
+                  <Database className="w-3.5 h-3.5" />
+                  1-Click Self-Hosted Supabase Import (Default <code className="font-mono">postgres</code> DB)
+                </p>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  1. Download or copy <code className="font-mono">ecoblueher-supabase-schema.sql</code> below ·
+                  2. Open <strong>Supabase Studio → SQL Editor → New Query</strong> ·
+                  3. Paste &amp; click <strong>Run</strong> to create all 24 tables, 19 enums &amp; indexes, then verify in{' '}
+                  <Link href="/admin/settings" className="text-teal-800 dark:text-teal-300 underline font-medium">
+                    Settings → Supabase &amp; Database
+                  </Link>.
+                </p>
               </div>
-
-              <select
-                value={ddlScope}
-                onChange={(e) => setDdlScope(e.target.value)}
-                aria-label="Filter DDL by table"
-                className="px-3 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200"
-              >
-                <option value="all">Full Schema ({SCHEMA_TABLES.length} tables + enums)</option>
-                {SCHEMA_TABLES.map((t) => (
-                  <option key={t.name} value={t.name}>
-                    Single table: {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleCopyDdl}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md cursor-pointer"
-              >
-                {copiedCode ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                <span>{copiedCode ? 'Copied' : 'Copy'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadDdl}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-800 hover:bg-teal-900 rounded-md cursor-pointer"
+                onClick={() => triggerTextDownload(supabaseReadySql, 'ecoblueher-supabase-schema.sql')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 rounded-lg cursor-pointer shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Download .{ddlFormat === 'sql' ? 'sql' : 'prisma'}</span>
+                Download ecoblueher-supabase-schema.sql
               </button>
             </div>
           </div>
 
-          <pre className="p-5 text-xs font-mono leading-relaxed text-slate-100 bg-slate-950 overflow-x-auto max-h-[680px] overflow-y-auto">
-            <code>{generatedDdl}</code>
-          </pre>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="DDL output format"
+                  className="inline-flex p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDdlFormat('supabase');
+                      setDdlScope('all');
+                    }}
+                    className={`px-3 py-1.5 text-xs font-medium rounded cursor-pointer transition-colors ${
+                      ddlFormat === 'supabase'
+                        ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Supabase Import SQL (Exact Prisma)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDdlFormat('sql')}
+                    className={`px-3 py-1.5 text-xs font-medium rounded cursor-pointer transition-colors ${
+                      ddlFormat === 'sql'
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    PostgreSQL DDL (.sql)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDdlFormat('prisma')}
+                    className={`px-3 py-1.5 text-xs font-medium rounded cursor-pointer transition-colors ${
+                      ddlFormat === 'prisma'
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Prisma Schema (.prisma)
+                  </button>
+                </div>
+
+                {ddlFormat !== 'supabase' && (
+                  <select
+                    value={ddlScope}
+                    onChange={(e) => setDdlScope(e.target.value)}
+                    aria-label="Filter DDL by table"
+                    className="px-3 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="all">Full Schema ({SCHEMA_TABLES.length} tables + enums)</option>
+                    {SCHEMA_TABLES.map((t) => (
+                      <option key={t.name} value={t.name}>
+                        Single table: {t.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyDdl}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md cursor-pointer"
+                >
+                  {copiedCode ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadDdl}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-800 hover:bg-teal-900 rounded-md cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {ddlFormat === 'supabase'
+                      ? 'Download Supabase .sql'
+                      : `Download .${ddlFormat === 'sql' ? 'sql' : 'prisma'}`}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <pre className="p-5 text-xs font-mono leading-relaxed text-slate-100 bg-slate-950 overflow-x-auto max-h-[680px] overflow-y-auto">
+              <code>{generatedDdl}</code>
+            </pre>
+          </div>
         </div>
       )}
 

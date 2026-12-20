@@ -240,9 +240,11 @@ npx tsx prisma/seed-catalog.ts
    docker exec -it <supabase-db-container> psql -U postgres -d postgres -c "\dt public.*"
    ```
 
-#### Option C — Import Schema SQL via Supabase Studio
-1. Open `https://supabase.yourdomain.com` → **SQL Editor**.
-2. Paste the contents of [`backend/prisma/migrations/20261220132715_init/migration.sql`](./backend/prisma/migrations/20261220132715_init/migration.sql) (or copy the PostgreSQL DDL from `/admin/dev-space` → **SQL & Prisma DDL** tab) and click **Run**.
+#### Option C — 1-Click SQL Schema Download from Dev Space (Supabase Studio)
+1. In EcoBlueHer, open **Admin → Dev Space** (`/admin/dev-space`) and click **Download Supabase SQL** (or open the **SQL & Prisma DDL** tab → **Supabase Import SQL (Exact Prisma)**) to download `ecoblueher-supabase-schema.sql` (sourced directly from [`backend/prisma/migrations/20261220132715_init/migration.sql`](./backend/prisma/migrations/20261220132715_init/migration.sql) with `SET search_path TO public;` and `NOTIFY pgrst, 'reload schema';`).
+2. Open `https://supabase.yourdomain.com` → **SQL Editor** → **New Query** (connected to the default `postgres` database).
+3. Paste or upload `ecoblueher-supabase-schema.sql` and click **Run** to create all 24 tables, 19 enums, indexes, and foreign keys.
+4. Go to **Admin → Settings → Supabase & Database** and click **Test Connection** to verify both PostgreSQL and Self-Hosted Supabase REST connectivity.
 
 ---
 

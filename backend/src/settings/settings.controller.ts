@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   BadRequestException,
   Body,
@@ -79,6 +81,52 @@ export class SettingsController {
         }),
       },
     });
+  }
+
+  @Roles(UserRole.super_admin)
+  @ApiBearerAuth()
+  @Get('admin/settings/supabase-schema-sql')
+  @ApiOperation({
+    summary:
+      'Return the exact production PostgreSQL migration SQL formatted for 1-click import into Self-Hosted Supabase (default postgres DB)',
+  })
+  getSupabaseSchemaSql() {
+    const migrationPath = join(
+      process.cwd(),
+      'prisma',
+      'migrations',
+      '20261220132715_init',
+      'migration.sql',
+    );
+    const rawSql = readFileSync(migrationPath, 'utf-8').trim();
+    const sql = [
+      '-- ============================================================================',
+      '-- EcoBlueHer E-Commerce — Production PostgreSQL Schema for Self-Hosted Supabase',
+      '-- Target Database : postgres (Supabase default) | Schema: public',
+      '-- Tables: 24 | Enums: 19 | Source: Prisma migration 20261220132715_init',
+      '-- How to Import:',
+      '--   1. Open Supabase Studio -> SQL Editor -> New Query',
+      '--   2. Paste this entire file (or upload ecoblueher-supabase-schema.sql)',
+      '--   3. Click "Run" to create all 24 tables, 19 enums, indexes & foreign keys',
+      '-- ============================================================================',
+      '',
+      'SET search_path TO public;',
+      '',
+      rawSql,
+      '',
+      "-- Refresh Supabase PostgREST schema cache so tables appear immediately",
+      "NOTIFY pgrst, 'reload schema';",
+      '',
+    ].join('\n');
+
+    return {
+      filename: 'ecoblueher-supabase-schema.sql',
+      database: 'postgres',
+      schema: 'public',
+      tablesCount: 24,
+      enumsCount: 19,
+      sql,
+    };
   }
 
   @Roles(UserRole.super_admin)

@@ -1,14 +1,22 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertCircle,
+  Building2,
   CheckCircle2,
+  Coins,
   Copy,
   Database,
+  ExternalLink,
+  Gift,
+  Mail,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Store,
+  Truck,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { calculateOrderCashback } from '@/lib/cashback';
@@ -222,136 +230,160 @@ export default function AdminSettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-medium text-slate-900 dark:text-slate-100">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-slate-900 dark:text-slate-100">
             Store Settings
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-            Store identity, default currency, flexible shipping rules, per-product cashback, SMTP
-            email configuration, and prototype storage reset.
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+            Store identity, default currency, flexible shipping rules, wholesale, cashback, SMTP
+            email configuration, and Self-Hosted Supabase diagnostics.
           </p>
         </div>
 
         <button
           type="button"
           onClick={resetPrototypeData}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-red-500 hover:text-red-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-red-500 hover:text-red-700 rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Reset Local Demo Data
         </button>
       </div>
 
-      {/* Tabs */}
-      <div className="inline-flex flex-wrap p-1 bg-slate-100 dark:bg-slate-800 rounded-lg gap-0.5">
+      {/* Full-width Tabs Bar */}
+      <div className="w-full flex flex-wrap items-center p-1.5 bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 rounded-xl gap-1">
         {(
           [
-            { id: 'general', label: 'General & Media' },
-            { id: 'currency', label: 'Currency & Rates' },
-            { id: 'shipping', label: 'Shipping & Checkout' },
-            { id: 'wholesale', label: 'Wholesale' },
-            { id: 'cashback', label: 'Cashback' },
-            { id: 'smtp', label: 'SMTP & Email Templates' },
-            ...(isSuperAdmin ? ([{ id: 'supabase', label: 'Supabase & Database' }] as const) : []),
+            { id: 'general', label: 'General & Media', icon: Store },
+            { id: 'currency', label: 'Currency & Rates', icon: Coins },
+            { id: 'shipping', label: 'Shipping & Checkout', icon: Truck },
+            { id: 'wholesale', label: 'Wholesale', icon: Building2 },
+            { id: 'cashback', label: 'Cashback', icon: Gift },
+            { id: 'smtp', label: 'SMTP & Email Templates', icon: Mail },
+            ...(isSuperAdmin
+              ? ([{ id: 'supabase', label: 'Supabase & Database', icon: Database }] as const)
+              : []),
           ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            data-testid={`settings-tab-${t.id}`}
-            onClick={() => setTab(t.id)}
-            className={`px-4 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-              tab === t.id
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+        ).map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              data-testid={`settings-tab-${t.id}`}
+              onClick={() => setTab(t.id)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg cursor-pointer whitespace-nowrap transition-all ${
+                tab === t.id
+                  ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-white shadow-xs ring-1 ring-slate-200/80 dark:ring-slate-700'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
       <form
         onSubmit={handleSave}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-5 max-w-3xl"
+        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 space-y-6 shadow-xs"
       >
         {tab === 'general' && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 space-y-5">
               <div>
-                <label htmlFor="set-store-name" className="block text-xs font-medium mb-1">
-                  Store Name
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Store Identity &amp; Contact
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Displayed across the storefront header, checkout receipts, and customer emails.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="set-store-name" className="block text-xs font-medium mb-1">
+                    Store Name
+                  </label>
+                  <input
+                    id="set-store-name"
+                    type="text"
+                    value={storeName}
+                    onChange={(e) => setStoreName(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="set-currency" className="block text-xs font-medium mb-1">
+                    Default Currency
+                  </label>
+                  <select
+                    id="set-currency"
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                  >
+                    <option value="MAD">MAD (Moroccan Dirham)</option>
+                    <option value="EUR">EUR (Euro)</option>
+                    <option value="USD">USD (US Dollar)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="set-email" className="block text-xs font-medium mb-1">
+                    Support Email
+                  </label>
+                  <input
+                    id="set-email"
+                    type="email"
+                    value={supportEmail}
+                    onChange={(e) => setSupportEmail(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="set-phone" className="block text-xs font-medium mb-1">
+                    Studio Phone
+                  </label>
+                  <input
+                    id="set-phone"
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="set-address" className="block text-xs font-medium mb-1">
+                  Physical Address
                 </label>
                 <input
-                  id="set-store-name"
+                  id="set-address"
                   type="text"
-                  value={storeName}
-                  onChange={(e) => setStoreName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
-                />
-              </div>
-              <div>
-                <label htmlFor="set-currency" className="block text-xs font-medium mb-1">
-                  Default Currency
-                </label>
-                <select
-                  id="set-currency"
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
-                >
-                  <option value="MAD">MAD (Moroccan Dirham)</option>
-                  <option value="EUR">EUR (Euro)</option>
-                  <option value="USD">USD (US Dollar)</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="set-email" className="block text-xs font-medium mb-1">
-                  Support Email
-                </label>
-                <input
-                  id="set-email"
-                  type="email"
-                  value={supportEmail}
-                  onChange={(e) => setSupportEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
-                />
-              </div>
-              <div>
-                <label htmlFor="set-phone" className="block text-xs font-medium mb-1">
-                  Studio Phone
-                </label>
-                <input
-                  id="set-phone"
-                  type="text"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
                 />
               </div>
             </div>
 
-            <div>
-              <label htmlFor="set-address" className="block text-xs font-medium mb-1">
-                Physical Address
-              </label>
-              <input
-                id="set-address"
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
-              />
-            </div>
-
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-              <div className="max-w-xs">
-                <label htmlFor="set-max-upload-mb" className="block text-xs font-medium mb-1">
+            <div className="lg:border-l lg:border-slate-100 lg:dark:border-slate-800 lg:pl-6 space-y-4">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Media &amp; Upload Policy
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Limits applied to product featured images and gallery uploads.
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-2">
+                <label htmlFor="set-max-upload-mb" className="block text-xs font-medium">
                   Max Image Upload Size (MB)
                 </label>
                 <input
@@ -362,9 +394,9 @@ export default function AdminSettingsPage() {
                   step="0.1"
                   value={maxImageUploadSizeMb}
                   onChange={(e) => setMaxImageUploadSizeMb(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 leading-relaxed">
                   Dynamically enforced on Featured Image and Product Gallery uploads (default: 1 MB).
                 </p>
               </div>
@@ -1129,74 +1161,92 @@ export default function AdminSettingsPage() {
               </p>
             )}
 
-            <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <div>
-                <label htmlFor="supabase-url" className="block text-xs font-medium mb-1">
-                  Supabase URL (<code className="font-mono text-[11px]">SUPABASE_URL</code>)
-                </label>
-                <input
-                  id="supabase-url"
-                  type="url"
-                  placeholder="https://supabase.yourdomain.com"
-                  value={supabaseUrl}
-                  onChange={(e) => setSupabaseUrl(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
-                />
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="supabase-url" className="block text-xs font-medium mb-1">
+                    Supabase URL (<code className="font-mono text-[11px]">SUPABASE_URL</code>)
+                  </label>
+                  <input
+                    id="supabase-url"
+                    type="url"
+                    placeholder="https://supabase.yourdomain.com"
+                    value={supabaseUrl}
+                    onChange={(e) => setSupabaseUrl(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="supabase-anon-key" className="block text-xs font-medium mb-1">
+                    Public / Anon Key (<code className="font-mono text-[11px]">SUPABASE_ANON_KEY</code>)
+                  </label>
+                  <input
+                    id="supabase-anon-key"
+                    type="text"
+                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                    value={supabaseAnonKey}
+                    onChange={(e) => setSupabaseAnonKey(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Leave blank to test the value already configured in the server environment.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="supabase-service-key" className="block text-xs font-medium mb-1">
+                    Service Role / Anon Secret (<code className="font-mono text-[11px]">SUPABASE_SERVICE_ROLE_KEY</code>)
+                  </label>
+                  <input
+                    id="supabase-service-key"
+                    type="password"
+                    autoComplete="off"
+                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... (server-only, never stored in browser)"
+                    value={supabaseServiceRoleKey}
+                    onChange={(e) => setSupabaseServiceRoleKey(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label htmlFor="supabase-anon-key" className="block text-xs font-medium mb-1">
-                  Public / Anon Key (<code className="font-mono text-[11px]">SUPABASE_ANON_KEY</code>)
-                </label>
-                <input
-                  id="supabase-anon-key"
-                  type="text"
-                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  value={supabaseAnonKey}
-                  onChange={(e) => setSupabaseAnonKey(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
-                />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Leave blank to test the value already configured in the server environment.
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Coolify Environment Variables Snippet
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href="/admin/dev-space"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-50 dark:hover:bg-teal-950/50"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Dev Space SQL
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(coolifyEnvSnippet);
+                        showToast('Coolify .env snippet copied to clipboard', 'success');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      Copy .env
+                    </button>
+                  </div>
+                </div>
+                <pre className="p-4 rounded-lg bg-slate-950 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
+                  {coolifyEnvSnippet}
+                </pre>
+                <p className="text-[11px] text-slate-500">
+                  Tip: Need to import the 24-table schema into Self-Hosted Supabase? Open{' '}
+                  <Link href="/admin/dev-space" className="text-teal-700 dark:text-teal-400 underline">
+                    Admin → Dev Space
+                  </Link>{' '}
+                  for 1-click <code className="font-mono">ecoblueher-supabase-schema.sql</code> download.
                 </p>
               </div>
-
-              <div>
-                <label htmlFor="supabase-service-key" className="block text-xs font-medium mb-1">
-                  Service Role / Anon Secret (<code className="font-mono text-[11px]">SUPABASE_SERVICE_ROLE_KEY</code>)
-                </label>
-                <input
-                  id="supabase-service-key"
-                  type="password"
-                  autoComplete="off"
-                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... (server-only, never stored in browser)"
-                  value={supabaseServiceRoleKey}
-                  onChange={(e) => setSupabaseServiceRoleKey(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950"
-                />
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Coolify Environment Variables Snippet
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(coolifyEnvSnippet);
-                    showToast('Coolify .env snippet copied to clipboard', 'success');
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <Copy className="w-3 h-3" />
-                  Copy .env
-                </button>
-              </div>
-              <pre className="p-3 rounded-md bg-slate-950 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
-                {coolifyEnvSnippet}
-              </pre>
             </div>
           </div>
         )}

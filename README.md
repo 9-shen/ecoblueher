@@ -1,17 +1,250 @@
 # ecoblueher
 
-Full-stack **EcoBlueHer E-Commerce Platform** built with **Next.js 15 (App Router)** frontend + **NestJS 11 + PostgreSQL 16 (Prisma) + Redis 7** backend, packaged with Docker Compose for local Docker Desktop and Coolify VPS deployment.
+Full-stack **EcoBlueHer E-Commerce Platform** built with **Next.js 15 (App Router)** frontend + **NestJS 11 + PostgreSQL 16 (Prisma 6) + Redis 7** backend. Includes Storefront, Customer Portal, B2B Wholesale, Affiliate Program, Multi-Tier Referral (MLM) Network, 2nd+ Order Loyalty Cashback, Combined Shop with Wallet Waterfall, Independent Per-Program Payouts, and Admin Back Office with CMS & Dashboard Theme Studio.
 
-## Architecture
-- **Frontend (`http://localhost:3000`)**: Next.js 15, React 19, TypeScript, Tailwind CSS v4 — Storefront, Customer Portal, Wholesale B2B, Affiliate & 3-Tier Referral (MLM) dashboards, Loyalty Cashback, and Admin Back Office with CMS Dashboard Theme Studio.
-- **Backend (`http://localhost:4000`)**: NestJS 11 modular REST API (`/api/v1/*`, Swagger at `/api/docs`), Prisma 6 ORM (24 tables, 19 enums), Argon2id + `HttpOnly` JWT/Refresh cookies, RBAC, atomic inventory locking, combined Shop with Wallet waterfall, and strictly isolated per-program payouts.
-- **Base Accounting Currency**: MAD (`Decimal(12, 2)`), with live EUR/USD FX conversion.
+---
 
-## Quick Start (Docker Desktop)
+## Architecture & Dockerfiles
+
+| Service | Stack | Port | Dockerfile | Healthcheck |
+|---|---|---|---|---|
+| **Frontend (`web`)** | Next.js 15, React 19, Tailwind CSS v4 | `3000` | `./Dockerfile` | `GET /api/health` |
+| **Backend (`api`)** | NestJS 11, Prisma 6, Swagger (`/api/docs`) | `4000` | `./backend/Dockerfile` | `GET /api/health` |
+| **Database** | PostgreSQL 16 (Local Docker or Self-Hosted Supabase) | `5432` | `postgres:16-alpine` / Supabase | `pg_isready` |
+| **Cache** | Redis 7 | `6379` | `redis:7-alpine` | `redis-cli ping` |
+
+### Key Dockerfile Highlights
+- **Frontend (`./Dockerfile`)**: Multi-stage `node:22-alpine` standalone Next.js build, `NODE_OPTIONS="--max-old-space-size=2048"` (prevents OOM on smaller Contabo VPS tiers), non-root `nextjs` user, built-in Coolify `HEALTHCHECK`.
+- **Backend (`./backend/Dockerfile`)**: Multi-stage `node:22-alpine` NestJS + Prisma build (`openssl` + `libc6-compat`, `CHECKPOINT_DISABLE=1`), non-root `nestjs` user, automatically runs `npx prisma migrate deploy && node dist/main.js` on boot, built-in Coolify `HEALTHCHECK`.
+
+---
+
+## Part 1 — Local Deployment (Docker Desktop)
+
+### Prerequisites
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) running
+- Git
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/9-shen/ecoblueher.git
+cd ecoblueher
+```
+
+### 2. Start the Full Stack (`web`, `api`, `postgres`, `redis`)
 ```bash
 docker compose up -d --build
-docker compose exec api npm run prisma:seed
 ```
-- Storefront: `http://localhost:3000`
-- API Health: `http://localhost:4000/api/health`
-- Swagger Docs: `http://localhost:4000/api/docs`
+
+### 3. Seed Super Admin & Storefront Catalog
+```bash
+# Seed Store Settings, Payment Gateways, MLM Tiers & Super Admin
+docker compose exec api npm run prisma:seed
+
+# Seed 10 Nested Categories, 11 Simple & Variable Products (38 SKU variations), CMS & Coupon
+docker compose exec api npx tsx prisma/seed-catalog.ts
+```
+
+### 4. Access Locally
+- **Storefront**: http://localhost:3000
+- **Admin Back Office**: http://localhost:3000/admin
+- **Dev Space (24-Table Schema & ERD)**: http://localhost:3000/admin/dev-space
+- **NestJS API Health**: http://localhost:4000/api/health
+- **Swagger OpenAPI Docs**: http://localhost:4000/api/docs
+
+**Default Dev Super Admin** (change immediately in production):
+- Email: `webmaster@9-shen.com`
+- Password: `1234567890`
+
+### 5. Useful Local Commands
+```bash
+# View container status & health
+docker compose ps
+
+# Follow logs
+docker compose logs -f api web
+
+# Rebuild after code changes
+docker compose up -d --build api web
+
+# Reset local database cleanly and re-seed
+docker compose exec api npx prisma migrate reset --force
+docker compose exec api npx tsx prisma/seed-catalog.ts
+
+# Run backend Jest unit tests (22 tests)
+cd backend && npm test
+
+# Stop all containers
+docker compose down
+```
+
+---
+
+## Part 2 — Production Deployment on Contabo VPS with Coolify & Self-Hosted Supabase
+
+### Step 1 — Contabo VPS & DNS Preparation
+1. Provision a **Contabo VPS** running **Ubuntu 22.04 or 24.04 LTS** (recommended: at least **4 vCPU / 6–8 GB RAM** if running Coolify + Self-Hosted Supabase + Next.js + NestJS on the same server).
+2. Point your DNS **A records** to your Contabo VPS IPv4 address:
+   - `yourdomain.com` → `<VPS_IP>` (Next.js Storefront)
+   - `api.yourdomain.com` → `<VPS_IP>` (NestJS Backend API)
+   - `supabase.yourdomain.com` → `<VPS_IP>` (Self-Hosted Supabase Studio/API)
+   - `coolify.yourdomain.com` → `<VPS_IP>` (Coolify Dashboard)
+3. Open required firewall ports on Contabo (`ufw`):
+   ```bash
+   sudo ufw allow 22/tcp
+   sudo ufw allow 80/tcp
+   sudo ufw allow 443/tcp
+   sudo ufw allow 8000/tcp
+   sudo ufw enable
+   ```
+
+---
+
+### Step 2 — Install Coolify on Contabo VPS
+SSH into your Contabo VPS as `root` and run the official installer:
+```bash
+curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash
+```
+Open `http://<VPS_IP>:8000`, create your Coolify admin account, and configure `https://coolify.yourdomain.com` under **Settings → Configuration**.
+
+---
+
+### Step 3 — Deploy Self-Hosted Supabase in Coolify
+1. In Coolify, open your Project → Environment (`production`) → **+ New Resource** → **Services** → search **Supabase** (One-Click Service).
+2. Set the Supabase domain to `https://supabase.yourdomain.com` and click **Deploy**.
+3. Wait until all Supabase containers (`supabase-db`, `supabase-studio`, `supabase-kong`, etc.) are **Healthy**.
+4. Open the **Supabase** service → **Environment Variables** and copy `POSTGRES_PASSWORD`.
+5. **Create a dedicated database** (`ecoblueher`) inside your Self-Hosted Supabase Postgres container (recommended so EcoBlueHer tables stay cleanly separated from Supabase's internal `auth`/`storage` schemas):
+   ```bash
+   # On your Contabo VPS (find the supabase-db container name with `docker ps`)
+   docker exec -it <supabase-db-container> psql -U postgres -c "CREATE DATABASE ecoblueher;"
+   ```
+6. Your **Direct `DATABASE_URL`** for NestJS/Prisma inside the same Coolify Docker network is:
+   ```env
+   DATABASE_URL="postgresql://postgres:<POSTGRES_PASSWORD>@<supabase-db-container-name>:5432/ecoblueher?schema=public"
+   ```
+   *(If you prefer using the default `postgres` database instead of creating `ecoblueher`, use `/postgres?schema=ecoblueher` or `/postgres?schema=public`. Note: Prisma migrations always require a **direct** port `5432` connection, not transaction-mode PgBouncer.)*
+
+---
+
+### Step 4 — Deploy Redis in Coolify
+1. Click **+ New Resource** → **Databases** → **Redis** (Redis 7).
+2. Deploy it and copy the internal Redis URL (e.g., `redis://:<REDIS_PASSWORD>@<redis-container-name>:6379`).
+
+---
+
+### Step 5 — Deploy the NestJS Backend (`api`) in Coolify
+1. Click **+ New Resource** → **Public Repository** (or connect GitHub App for private repos) → enter:
+   ```text
+   https://github.com/9-shen/ecoblueher.git
+   ```
+2. Configure build settings:
+   - **Branch**: `main`
+   - **Build Pack**: `Dockerfile`
+   - **Base Directory**: `/backend`
+   - **Dockerfile Location**: `/Dockerfile`
+   - **Ports Exposes**: `4000`
+   - **Domains**: `https://api.yourdomain.com`
+   - **Healthcheck**: Enabled, Path `/api/health`, Port `4000`
+3. Generate strong production secrets on your VPS:
+   ```bash
+   openssl rand -hex 32   # use for JWT_ACCESS_SECRET
+   openssl rand -hex 32   # use for JWT_REFRESH_SECRET
+   openssl rand -hex 32   # use for PAYMENT_WEBHOOK_SECRET
+   ```
+4. Add **Environment Variables** in Coolify for `ecoblueher-api`:
+   ```env
+   NODE_ENV=production
+   PORT=4000
+   FRONTEND_URL=https://yourdomain.com
+   DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@<supabase-db-container>:5432/ecoblueher?schema=public
+   REDIS_URL=redis://:<REDIS_PASSWORD>@<redis-container>:6379
+   JWT_ACCESS_SECRET=<64-char-random-hex>
+   JWT_REFRESH_SECRET=<64-char-random-hex>
+   JWT_ACCESS_EXPIRES_IN=15m
+   JWT_REFRESH_EXPIRES_IN=7d
+   PAYMENT_WEBHOOK_SECRET=<64-char-random-hex>
+   ```
+   > **Important**: Make sure `ecoblueher-api` is attached to the same Coolify Docker network as `supabase-db` (in Coolify → Server/Service Network settings: enable **"Connect to Predefined Network"**).
+5. Click **Deploy**. On startup, `backend/Dockerfile` automatically executes:
+   ```bash
+   npx prisma migrate deploy && node dist/main.js
+   ```
+   creating all **24 tables** and **19 enums** in your Self-Hosted Supabase database.
+6. Verify: `https://api.yourdomain.com/api/health` returns `{"status":"ok","service":"ecoblueher-api","database":"connected"}`.
+
+---
+
+### Step 6 — Deploy the Next.js Frontend (`web`) in Coolify
+1. Click **+ New Resource** → **Public Repository** → `https://github.com/9-shen/ecoblueher.git`
+2. Configure build settings:
+   - **Branch**: `main`
+   - **Build Pack**: `Dockerfile`
+   - **Base Directory**: `/`
+   - **Dockerfile Location**: `/Dockerfile`
+   - **Ports Exposes**: `3000`
+   - **Domains**: `https://yourdomain.com`
+   - **Healthcheck**: Enabled, Path `/api/health`, Port `3000`
+3. Add **Environment Variables** in Coolify for `ecoblueher-web` (mark `APP_URL`, `NEXT_PUBLIC_APP_URL`, and `NEXT_PUBLIC_API_URL` as **Available at Buildtime** AND **Runtime**):
+   ```env
+   NODE_ENV=production
+   PORT=3000
+   HOSTNAME=0.0.0.0
+   APP_URL=https://yourdomain.com
+   NEXT_PUBLIC_APP_URL=https://yourdomain.com
+   NEXT_PUBLIC_API_URL=https://api.yourdomain.com
+   API_INTERNAL_URL=https://api.yourdomain.com
+   ```
+   *(If `web` and `api` share the same Coolify Docker network, you may optionally set `API_INTERNAL_URL=http://<api-container-name>:4000` for zero-hop SSR requests.)*
+4. Click **Deploy** and verify `https://yourdomain.com/api/health` returns `{"status":"ok"}`.
+
+---
+
+### Step 7 — Import / Seed the Database on Production (Self-Hosted Supabase)
+
+Choose whichever method fits your workflow:
+
+#### Option A — Fresh Seed (Recommended for Clean Production Launch)
+Open Coolify → `ecoblueher-api` → **Terminal** (or run via SSH `docker exec`):
+```bash
+# 1. Apply migrations (already runs on boot, safe to re-run)
+npx prisma migrate deploy
+
+# 2. Seed Store Settings, 5 Payment Gateways, Default Category, MLM Tiers & Super Admin
+npm run prisma:seed
+
+# 3. (Optional) Seed starter categories, simple & variable products, and CMS blocks
+npx tsx prisma/seed-catalog.ts
+```
+
+#### Option B — Export Your Local Docker Database & Import into Self-Hosted Supabase
+1. **Export** from your local machine:
+   ```bash
+   docker compose exec -T postgres pg_dump -U ecoblueher -d ecoblueher --clean --if-exists --no-owner --no-acl > ecoblueher_backup.sql
+   ```
+2. **Upload** the dump to your Contabo VPS:
+   ```bash
+   scp ecoblueher_backup.sql root@<VPS_IP>:/root/ecoblueher_backup.sql
+   ```
+3. **Import** into Self-Hosted Supabase Postgres on the VPS:
+   ```bash
+   docker exec -i <supabase-db-container> psql -U postgres -d ecoblueher < /root/ecoblueher_backup.sql
+   ```
+4. **Verify** tables & row counts:
+   ```bash
+   docker exec -it <supabase-db-container> psql -U postgres -d ecoblueher -c "\dt"
+   ```
+
+#### Option C — Import Schema SQL via Supabase Studio
+1. Open `https://supabase.yourdomain.com` → **SQL Editor**.
+2. Paste the contents of [`backend/prisma/migrations/20261220132715_init/migration.sql`](./backend/prisma/migrations/20261220132715_init/migration.sql) (or copy the PostgreSQL DDL from `/admin/dev-space` → **SQL & Prisma DDL** tab) and click **Run**.
+
+---
+
+### Step 8 — Production Security & Go-Live Checklist
+- [ ] Log in at `https://yourdomain.com/login` as `webmaster@9-shen.com` and **immediately change the Super Admin password** (`PATCH /api/v1/users/me` or via Admin → Customers).
+- [ ] Verify `NODE_ENV=production` is set on `ecoblueher-api` so `access_token` and `refresh_token` cookies enforce `HttpOnly; Secure; SameSite=Lax`.
+- [ ] Verify HTTPS redirects & SSL certificates (Let's Encrypt via Coolify Traefik/Caddy) on both `yourdomain.com` and `api.yourdomain.com`.
+- [ ] Enable **Scheduled Database Backups** in Coolify (daily S3/Backblaze B2 dump of `supabase-db`).
+- [ ] Configure real PayPal / YouCan Pay credentials in **Admin → Payments & Payouts** and point their webhook URLs to `https://api.yourdomain.com/api/v1/payments/webhooks/paypal` and `/youcan_pay`.
+- [ ] Review [`phases/README.md`](./phases/README.md) and [`.agent/requirements/PROJECT_REQUIREMENTS.md`](./.agent/requirements/PROJECT_REQUIREMENTS.md) for full system specifications.

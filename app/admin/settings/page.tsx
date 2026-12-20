@@ -11,17 +11,20 @@ import {
   Database,
   ExternalLink,
   Gift,
+  Image as ImageIcon,
   Mail,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
   Store,
   Truck,
+  Upload,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { calculateOrderCashback } from '@/lib/cashback';
 import { formatMoney } from '@/lib/commission-engine';
 import { CURRENCY_META, SUPPORTED_CURRENCIES } from '@/lib/exchange-rates';
+import { mergeStorefrontTheme } from '@/lib/storefront-theme';
 import { useApp } from '@/lib/store';
 import type { CommissionValueType, CurrencyCode } from '@/lib/types';
 
@@ -130,6 +133,42 @@ export default function AdminSettingsPage() {
     `NEXT_PUBLIC_SUPABASE_ANON_KEY=${supabaseAnonKey.trim() || '<SUPABASE_ANON_KEY>'}`,
   ].join('\n');
 
+  const initialTheme = mergeStorefrontTheme(state.settings.storefrontTheme);
+  const [logoUrl, setLogoUrl] = useState(initialTheme.logoUrl ?? '/logo.png');
+  const [faviconUrl, setFaviconUrl] = useState(initialTheme.faviconUrl ?? '/favicon.png');
+  const [logoHeight, setLogoHeight] = useState<number>(initialTheme.logoHeight ?? 38);
+  const [showStoreNameWithLogo, setShowStoreNameWithLogo] = useState<boolean>(
+    initialTheme.showStoreNameWithLogo ?? false
+  );
+
+  const handleBrandFileUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'logo' | 'favicon'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const limitMb = Math.max(0.1, Number(maxImageUploadSizeMb) || 1);
+    if (file.size > limitMb * 1024 * 1024) {
+      showToast(`File exceeds max upload limit of ${limitMb} MB`, 'error');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) return;
+      if (target === 'logo') {
+        setLogoUrl(result);
+        showToast('Logo loaded — click Save Settings to publish', 'success');
+      } else {
+        setFaviconUrl(result);
+        showToast('Favicon loaded — click Save Settings to publish', 'success');
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const [storeName, setStoreName] = useState(state.settings.storeName);
   const [supportEmail, setSupportEmail] = useState(state.settings.supportEmail);
   const [phone, setPhone] = useState(state.settings.phone);
@@ -222,6 +261,13 @@ export default function AdminSettingsPage() {
       smtpPort: Number(smtpPort) || 587,
       smtpFromEmail,
       emailOrderConfirmationTemplate: orderTemplate,
+      storefrontTheme: {
+        ...mergeStorefrontTheme(state.settings.storefrontTheme),
+        logoUrl: logoUrl.trim(),
+        faviconUrl: faviconUrl.trim() || '/favicon.png',
+        logoHeight: Math.min(72, Math.max(20, Math.round(logoHeight))),
+        showStoreNameWithLogo,
+      },
     });
     setWholesaleMinOrderQty(String(parsedWholesaleMinQty));
     setCashbackEnabledDraft(null);
@@ -399,6 +445,164 @@ export default function AdminSettingsPage() {
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   Dynamically enforced on Featured Image and Product Gallery uploads (default: 1 MB).
                 </p>
+              </div>
+            </div>
+
+            {/* Brand Logo & Favicon Controls */}
+            <div className="lg:col-span-3 pt-6 border-t border-slate-100 dark:border-slate-800 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                    Brand Logo &amp; Favicon
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Control the storefront header, footer, admin sidebar logo, and browser tab favicon.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogoUrl('/logo.png');
+                    setFaviconUrl('/favicon.png');
+                    setLogoHeight(38);
+                    setShowStoreNameWithLogo(false);
+                    showToast('Restored default EcoBlueHer logo & favicon — click Save Settings', 'info');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset to Default Logo
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                {/* Live Preview Card */}
+                <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Live Header Preview
+                  </p>
+                  <div className="h-20 px-4 rounded-lg bg-white border border-slate-200 flex items-center justify-center gap-2.5 overflow-hidden">
+                    {logoUrl.trim() ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={logoUrl}
+                        alt={storeName || 'Store logo'}
+                        style={{ height: `${logoHeight}px` }}
+                        className="w-auto max-w-[180px] object-contain"
+                      />
+                    ) : null}
+                    {(showStoreNameWithLogo || !logoUrl.trim()) && (
+                      <span className="font-display text-lg font-semibold text-slate-900">
+                        {storeName || 'ecoblueher'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <span className="text-slate-500">Browser Tab Favicon</span>
+                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={faviconUrl || '/favicon.png'}
+                        alt="Favicon preview"
+                        className="w-4 h-4 object-contain"
+                      />
+                      <span className="text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                        {storeName || 'ecoblueher'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Logo Controls */}
+                <div className="space-y-3">
+                  <div>
+                    <label htmlFor="set-logo-url" className="block text-xs font-medium mb-1">
+                      Logo Image URL or Upload
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="set-logo-url"
+                        type="text"
+                        placeholder="/logo.png or https://..."
+                        value={logoUrl}
+                        onChange={(e) => setLogoUrl(e.target.value)}
+                        className="flex-1 min-w-0 px-3 py-2 text-xs font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                      />
+                      <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-teal-800 hover:bg-teal-900 rounded-lg cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        Upload
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          className="hidden"
+                          onChange={(e) => handleBrandFileUpload(e, 'logo')}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label htmlFor="set-logo-height" className="text-xs font-medium">
+                        Logo Height
+                      </label>
+                      <span className="text-xs font-mono text-slate-500">{logoHeight}px</span>
+                    </div>
+                    <input
+                      id="set-logo-height"
+                      type="range"
+                      min={24}
+                      max={64}
+                      step={2}
+                      value={logoHeight}
+                      onChange={(e) => setLogoHeight(Number(e.target.value))}
+                      className="w-full accent-teal-700 cursor-pointer"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={showStoreNameWithLogo}
+                      onChange={(e) => setShowStoreNameWithLogo(e.target.checked)}
+                      className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                    />
+                    Show Store Name text beside Logo
+                  </label>
+                </div>
+
+                {/* Favicon Controls */}
+                <div className="space-y-3">
+                  <div>
+                    <label htmlFor="set-favicon-url" className="block text-xs font-medium mb-1">
+                      Favicon URL or Upload
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="set-favicon-url"
+                        type="text"
+                        placeholder="/favicon.png or https://..."
+                        value={faviconUrl}
+                        onChange={(e) => setFaviconUrl(e.target.value)}
+                        className="flex-1 min-w-0 px-3 py-2 text-xs font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+                      />
+                      <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        Upload
+                        <input
+                          type="file"
+                          accept="image/png,image/x-icon,image/svg+xml,image/webp"
+                          className="hidden"
+                          onChange={(e) => handleBrandFileUpload(e, 'favicon')}
+                        />
+                      </label>
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
+                      Square PNG/ICO/SVG recommended. Leave <code className="font-mono">/logo.png</code> empty to fall back to the text wordmark.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

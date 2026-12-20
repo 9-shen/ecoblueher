@@ -6,6 +6,11 @@ export const metadata: Metadata = {
   title: 'ecoblueher — Storefront, Affiliate & Referral Platform',
   description:
     'Self-hosted e-commerce storefront, customer portal, affiliate program, and tiered Referral Network commission dashboard.',
+  icons: {
+    icon: '/favicon.png',
+    shortcut: '/favicon.png',
+    apple: '/favicon.png',
+  },
   openGraph: {
     title: 'ecoblueher — Storefront, Affiliate & Referral Platform',
     description:

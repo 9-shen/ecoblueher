@@ -145,6 +145,10 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontThemeConfig = {
   showDescription: false,
   buyNowLabel: 'Buy Now',
   addToCartLabel: 'Add to Cart',
+  logoUrl: '/logo.png',
+  faviconUrl: '/favicon.png',
+  logoHeight: 38,
+  showStoreNameWithLogo: false,
   dashboardTheme: { ...DEFAULT_DASHBOARD_THEME },
 };
 
@@ -273,6 +277,22 @@ export function mergeStorefrontTheme(
       typeof partial.addToCartLabel === 'string' && partial.addToCartLabel.trim()
         ? partial.addToCartLabel.trim()
         : DEFAULT_STOREFRONT_THEME.addToCartLabel,
+    logoUrl:
+      typeof partial.logoUrl === 'string'
+        ? partial.logoUrl.trim()
+        : DEFAULT_STOREFRONT_THEME.logoUrl,
+    faviconUrl:
+      typeof partial.faviconUrl === 'string' && partial.faviconUrl.trim()
+        ? partial.faviconUrl.trim()
+        : DEFAULT_STOREFRONT_THEME.faviconUrl,
+    logoHeight:
+      typeof partial.logoHeight === 'number' && Number.isFinite(partial.logoHeight)
+        ? Math.min(72, Math.max(20, Math.round(partial.logoHeight)))
+        : DEFAULT_STOREFRONT_THEME.logoHeight,
+    showStoreNameWithLogo:
+      typeof partial.showStoreNameWithLogo === 'boolean'
+        ? partial.showStoreNameWithLogo
+        : DEFAULT_STOREFRONT_THEME.showStoreNameWithLogo,
     dashboardTheme: mergeDashboardTheme(partial.dashboardTheme),
   };
 }

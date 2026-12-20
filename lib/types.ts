@@ -390,6 +390,10 @@ export interface StorefrontThemeConfig {
   showDescription: boolean;
   buyNowLabel: string;
   addToCartLabel: string;
+  logoUrl?: string;
+  faviconUrl?: string;
+  logoHeight?: number;
+  showStoreNameWithLogo?: boolean;
   dashboardTheme?: DashboardThemeConfig;
 }
 

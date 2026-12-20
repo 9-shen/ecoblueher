@@ -18,6 +18,7 @@ import { mergeShopMegaMenuConfig, resolveMegaMenuCategories } from '@/lib/mega-m
 import { formatVariationLabel, getEffectiveVariationPrice } from '@/lib/product-variants';
 import { useApp } from '@/lib/store';
 import { resolveSectionDesign } from '@/lib/storefront-theme';
+import { BrandLogo, useDynamicFavicon } from './BrandLogo';
 import { SafeImage } from './SafeImage';
 import { ShopMegaMenuPanel } from './storefront/ShopMegaMenuPanel';
 import type { CurrencyCode } from '@/lib/types';
@@ -65,6 +66,7 @@ export function StorefrontShell({
   const [mobileShopOpen, setMobileShopOpen] = useState(false);
   const [megaMenuPath, setMegaMenuPath] = useState<string | null>(null);
   const headerRef = useRef<HTMLElement>(null);
+  useDynamicFavicon();
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openedByHoverAtRef = useRef<number>(0);
 
@@ -211,12 +213,12 @@ export function StorefrontShell({
         className="sticky top-0 z-40 bg-[#FAFAFA]/95 backdrop-blur border-b border-slate-200"
       >
         <div className={`${containerClass} h-16 flex items-center justify-between gap-6 lg:gap-8`}>
-          {/* Zone 1: Single-line Brand Wordmark */}
+          {/* Zone 1: Brand Logo */}
           <Link
             href="/"
-            className="font-display text-xl font-semibold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="inline-flex items-center whitespace-nowrap shrink-0"
           >
-            {state.settings.storeName}
+            <BrandLogo maxHeight={44} />
           </Link>
 
           {/* Zone 2: Clean single-line navigation links */}
@@ -643,9 +645,9 @@ export function StorefrontShell({
         <div className={`${containerClass} py-14`}>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-10">
             <div className="md:col-span-2">
-              <p className="font-display text-lg font-semibold text-slate-900">
-                {state.settings.storeName}
-              </p>
+              <Link href="/" className="inline-flex items-center">
+                <BrandLogo maxHeight={44} textClassName="font-display text-lg font-semibold text-slate-900" />
+              </Link>
               <p className="mt-3 text-sm text-slate-600 max-w-md leading-relaxed">
                 {state.settings.tagline}
               </p>

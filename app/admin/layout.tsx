@@ -29,6 +29,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { BrandLogo, useDynamicFavicon } from '@/components/BrandLogo';
 import { SUPPORTED_CURRENCIES } from '@/lib/exchange-rates';
 import { mergeDashboardTheme } from '@/lib/storefront-theme';
 import { useApp } from '@/lib/store';
@@ -69,6 +70,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   } = useApp();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  useDynamicFavicon();
 
   const isAdmin =
     currentUser?.role === 'super_admin' ||
@@ -193,9 +195,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           {!collapsed && (
             <Link
               href="/admin"
-              className="font-display text-lg font-semibold text-slate-900 dark:text-white whitespace-nowrap truncate"
+              className="inline-flex items-center min-w-0"
             >
-              {state.settings.storeName}
+              <BrandLogo maxHeight={36} textClassName="font-display text-lg font-semibold text-slate-900 dark:text-white whitespace-nowrap truncate" />
             </Link>
           )}
           <button

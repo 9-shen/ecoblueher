@@ -1,15 +1,31 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Prisma, UserRole } from '@prisma/client';
 import { Public } from '../common/auth/public.decorator';
 import { Roles } from '../common/auth/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
-import { UpdateStoreSettingsDto } from './dto/settings.dto';
+import {
+  TestSupabaseConnectionDto,
+  UpdateStoreSettingsDto,
+} from './dto/settings.dto';
 
 @ApiTags('Store Settings')
 @Controller()
 export class SettingsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   @Public()
   @Get('settings/public')
@@ -63,5 +79,126 @@ export class SettingsController {
         }),
       },
     });
+  }
+
+  @Roles(UserRole.super_admin, UserRole.manager)
+  @ApiBearerAuth()
+  @Get('admin/settings/supabase-status')
+  @ApiOperation({
+    summary: 'Inspect current PostgreSQL & Self-Hosted Supabase env connection status',
+  })
+  async getSupabaseStatus() {
+    return this.runConnectionDiagnostic({});
+  }
+
+  @Roles(UserRole.super_admin, UserRole.manager)
+  @ApiBearerAuth()
+  @Post('admin/settings/test-supabase')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Test live connection to Self-Hosted Supabase (URL, Public/Anon Key, Service Role Secret) & PostgreSQL',
+  })
+  async testSupabaseConnection(@Body() dto: TestSupabaseConnectionDto) {
+    return this.runConnectionDiagnostic(dto);
+  }
+
+  private async runConnectionDiagnostic(dto: TestSupabaseConnectionDto) {
+    // 1. Check direct PostgreSQL / Prisma connection
+    let databaseConnected = false;
+    let dbLatencyMs: number | null = null;
+    try {
+      const t0 = Date.now();
+      await this.prisma.$queryRaw`SELECT 1`;
+      dbLatencyMs = Date.now() - t0;
+      databaseConnected = true;
+    } catch {
+      databaseConnected = false;
+    }
+
+    // 2. Resolve Supabase URL + keys (request body overrides env for live testing)
+    const rawUrl = (
+      dto.supabaseUrl?.trim() ||
+      this.config.get<string>('SUPABASE_URL') ||
+      ''
+    ).replace(/\/$/, '');
+    const anonKey =
+      dto.supabaseAnonKey?.trim() ||
+      this.config.get<string>('SUPABASE_ANON_KEY') ||
+      '';
+    const serviceRoleKey =
+      dto.supabaseServiceRoleKey?.trim() ||
+      this.config.get<string>('SUPABASE_SERVICE_ROLE_KEY') ||
+      '';
+
+    const hasEnvUrl = Boolean(this.config.get<string>('SUPABASE_URL'));
+    const hasEnvAnonKey = Boolean(this.config.get<string>('SUPABASE_ANON_KEY'));
+    const hasEnvServiceRoleKey = Boolean(
+      this.config.get<string>('SUPABASE_SERVICE_ROLE_KEY'),
+    );
+
+    if (rawUrl && !/^https?:\/\//i.test(rawUrl)) {
+      throw new BadRequestException(
+        'Supabase URL must start with http:// or https://',
+      );
+    }
+
+    let supabaseReachable = false;
+    let supabaseHttpStatus: number | null = null;
+    let supabaseLatencyMs: number | null = null;
+    let serviceRoleVerified: boolean | null = null;
+    let message = 'PostgreSQL is connected. Enter your Supabase URL and Anon Key to verify Self-Hosted Supabase.';
+
+    if (rawUrl && anonKey) {
+      try {
+        const t0 = Date.now();
+        const res = await fetch(`${rawUrl}/rest/v1/`, {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+          },
+          signal: AbortSignal.timeout(5000),
+        });
+        supabaseLatencyMs = Date.now() - t0;
+        supabaseHttpStatus = res.status;
+        supabaseReachable = res.status >= 200 && res.status < 400;
+
+        if (serviceRoleKey) {
+          const srRes = await fetch(`${rawUrl}/rest/v1/`, {
+            method: 'GET',
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+            signal: AbortSignal.timeout(5000),
+          });
+          serviceRoleVerified = srRes.status >= 200 && srRes.status < 400;
+        }
+
+        message = supabaseReachable
+          ? `Connected to Self-Hosted Supabase (${rawUrl}) in ${supabaseLatencyMs}ms.`
+          : `Supabase responded with HTTP ${res.status}. Verify your Public / Anon Key and Kong gateway.`;
+      } catch (err) {
+        message = `Could not reach Supabase at ${rawUrl}: ${(err as Error).message}`;
+      }
+    }
+
+    return {
+      ok: databaseConnected && (!rawUrl || supabaseReachable),
+      databaseConnected,
+      dbLatencyMs,
+      supabaseUrl: rawUrl,
+      supabaseConfigured: Boolean(rawUrl && anonKey),
+      supabaseReachable,
+      supabaseHttpStatus,
+      supabaseLatencyMs,
+      serviceRoleVerified,
+      envStatus: {
+        hasSupabaseUrl: hasEnvUrl,
+        hasSupabaseAnonKey: hasEnvAnonKey,
+        hasSupabaseServiceRoleKey: hasEnvServiceRoleKey,
+      },
+      message,
+    };
   }
 }

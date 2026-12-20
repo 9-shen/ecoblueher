@@ -164,6 +164,9 @@ Open `http://<VPS_IP>:8000`, create your Coolify admin account, and configure `h
    JWT_ACCESS_EXPIRES_IN=15m
    JWT_REFRESH_EXPIRES_IN=7d
    PAYMENT_WEBHOOK_SECRET=<64-char-random-hex>
+   SUPABASE_URL=https://supabase.yourdomain.com
+   SUPABASE_ANON_KEY=<YOUR_SUPABASE_ANON_PUBLIC_KEY>
+   SUPABASE_SERVICE_ROLE_KEY=<YOUR_SUPABASE_SERVICE_ROLE_SECRET>
    ```
    > **Important**: Make sure `ecoblueher-api` is attached to the same Coolify Docker network as `supabase-db` (in Coolify → Server/Service Network settings: enable **"Connect to Predefined Network"**).
 5. Click **Deploy**. On startup, `backend/Dockerfile` automatically executes:
@@ -194,7 +197,12 @@ Open `http://<VPS_IP>:8000`, create your Coolify admin account, and configure `h
    NEXT_PUBLIC_APP_URL=https://yourdomain.com
    NEXT_PUBLIC_API_URL=https://api.yourdomain.com
    API_INTERNAL_URL=https://api.yourdomain.com
+   NEXT_PUBLIC_SUPABASE_URL=https://supabase.yourdomain.com
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<YOUR_SUPABASE_ANON_PUBLIC_KEY>
    ```
+   > **Security**: Never expose `SUPABASE_SERVICE_ROLE_KEY` in `ecoblueher-web` or any `NEXT_PUBLIC_*` variable. Keep it strictly on `ecoblueher-api`.
+   >
+   > **Verify Connection**: After deploying, log into **Admin → Settings → Supabase & Database** and click **Test Connection** to verify both direct PostgreSQL (Prisma) and Self-Hosted Supabase REST (`SUPABASE_URL`, Public/Anon Key, and Service Role Secret) with live latency diagnostics.
    *(If `web` and `api` share the same Coolify Docker network, you may optionally set `API_INTERNAL_URL=http://<api-container-name>:4000` for zero-hop SSR requests.)*
 4. Click **Deploy** and verify `https://yourdomain.com/api/health` returns `{"status":"ok"}`.
 

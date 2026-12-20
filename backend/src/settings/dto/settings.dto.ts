@@ -182,3 +182,20 @@ export class UpdateStoreSettingsDto {
   @IsOptional()
   shopMegaMenu?: Record<string, unknown>;
 }
+
+export class TestSupabaseConnectionDto {
+  @ApiPropertyOptional({ example: 'https://supabase.yourdomain.com' })
+  @IsString()
+  @IsOptional()
+  supabaseUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Supabase Public / Anon Key' })
+  @IsString()
+  @IsOptional()
+  supabaseAnonKey?: string;
+
+  @ApiPropertyOptional({ description: 'Supabase Service Role Secret (server-only, never echoed)' })
+  @IsString()
+  @IsOptional()
+  supabaseServiceRoleKey?: string;
+}

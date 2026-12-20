@@ -20,6 +20,7 @@ import type { CommissionValueType, CurrencyCode } from '@/lib/types';
 export default function AdminSettingsPage() {
   const {
     state,
+    currentUser,
     currency: activeCurrency,
     setCurrency: setActiveCurrency,
     exchangeRates,
@@ -29,6 +30,7 @@ export default function AdminSettingsPage() {
     resetPrototypeData,
     showToast,
   } = useApp();
+  const isSuperAdmin = currentUser?.role === 'super_admin';
   const [tab, setTab] = useState<'general' | 'currency' | 'shipping' | 'wholesale' | 'cashback' | 'smtp' | 'supabase'>('general');
 
   const [supabaseUrl, setSupabaseUrl] = useState('');
@@ -252,7 +254,7 @@ export default function AdminSettingsPage() {
             { id: 'wholesale', label: 'Wholesale' },
             { id: 'cashback', label: 'Cashback' },
             { id: 'smtp', label: 'SMTP & Email Templates' },
-            { id: 'supabase', label: 'Supabase & Database' },
+            ...(isSuperAdmin ? ([{ id: 'supabase', label: 'Supabase & Database' }] as const) : []),
           ] as const
         ).map((t) => (
           <button
@@ -994,7 +996,7 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
-        {tab === 'supabase' && (
+        {tab === 'supabase' && isSuperAdmin && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

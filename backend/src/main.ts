@@ -12,12 +12,22 @@ async function bootstrap() {
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
 
+  // Trust Coolify Traefik/Caddy reverse proxy headers (X-Forwarded-For / X-Forwarded-Proto)
+  const httpAdapter = app.getHttpAdapter().getInstance();
+  if (typeof httpAdapter?.set === 'function') {
+    httpAdapter.set('trust proxy', 1);
+  }
+
   app.use(helmet());
   app.use(cookieParser());
 
-  const frontendUrl = config.get<string>('FRONTEND_URL', 'http://localhost:3000');
+  const frontendUrlRaw = config.get<string>('FRONTEND_URL', 'http://localhost:3000');
+  const allowedOrigins = frontendUrlRaw
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: frontendUrl,
+    origin: allowedOrigins.length <= 1 ? allowedOrigins[0] ?? 'http://localhost:3000' : allowedOrigins,
     credentials: true,
   });
 

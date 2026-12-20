@@ -81,7 +81,7 @@ export class SettingsController {
     });
   }
 
-  @Roles(UserRole.super_admin, UserRole.manager)
+  @Roles(UserRole.super_admin)
   @ApiBearerAuth()
   @Get('admin/settings/supabase-status')
   @ApiOperation({
@@ -91,7 +91,7 @@ export class SettingsController {
     return this.runConnectionDiagnostic({});
   }
 
-  @Roles(UserRole.super_admin, UserRole.manager)
+  @Roles(UserRole.super_admin)
   @ApiBearerAuth()
   @Post('admin/settings/test-supabase')
   @HttpCode(HttpStatus.OK)

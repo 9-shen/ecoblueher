@@ -156,7 +156,8 @@ Open `http://<VPS_IP>:8000`, create your Coolify admin account, and configure `h
    ```env
    NODE_ENV=production
    PORT=4000
-   FRONTEND_URL=https://yourdomain.com
+   # Supports comma-separated origins (e.g. root + www)
+   FRONTEND_URL=https://yourdomain.com,https://www.yourdomain.com
    DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@<supabase-db-container>:5432/ecoblueher?schema=public
    REDIS_URL=redis://:<REDIS_PASSWORD>@<redis-container>:6379
    JWT_ACCESS_SECRET=<64-char-random-hex>
@@ -188,7 +189,7 @@ Open `http://<VPS_IP>:8000`, create your Coolify admin account, and configure `h
    - **Ports Exposes**: `3000`
    - **Domains**: `https://yourdomain.com`
    - **Healthcheck**: Enabled, Path `/api/health`, Port `3000`
-3. Add **Environment Variables** in Coolify for `ecoblueher-web` (mark `APP_URL`, `NEXT_PUBLIC_APP_URL`, and `NEXT_PUBLIC_API_URL` as **Available at Buildtime** AND **Runtime**):
+3. Add **Environment Variables** in Coolify for `ecoblueher-web` (**IMPORTANT**: check **both Build-time and Runtime** checkboxes for `APP_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Next.js bakes `NEXT_PUBLIC_*` into the client bundle at build time!):
    ```env
    NODE_ENV=production
    PORT=3000
@@ -249,7 +250,9 @@ npx tsx prisma/seed-catalog.ts
 
 ---
 
-### Step 8 — Production Security & Go-Live Checklist
+### Step 8 — Automated CI/CD (GitHub Deploy Webhook) & Production Checklist
+- **Auto-Deploy on `git push`**: In Coolify, open both `ecoblueher-api` and `ecoblueher-web` → **Webhooks** → copy the Deploy Webhook URL and add it in GitHub (**Repo Settings → Webhooks → Add Webhook**, `application/json`, trigger on `push`).
+- **No Public `anon` RLS Hack Required**: Unlike a frontend-only Vite/Supabase SPA, EcoBlueHer routes all reads/writes through **NestJS + Prisma (`DATABASE_URL`)** with Argon2id + HttpOnly JWT + RBAC guards, so you do **not** need to open public `anon` RLS policies on your PostgreSQL tables.
 - [ ] Log in at `https://yourdomain.com/login` as `webmaster@9-shen.com` and **immediately change the Super Admin password** (`PATCH /api/v1/users/me` or via Admin → Customers).
 - [ ] Verify `NODE_ENV=production` is set on `ecoblueher-api` so `access_token` and `refresh_token` cookies enforce `HttpOnly; Secure; SameSite=Lax`.
 - [ ] Verify HTTPS redirects & SSL certificates (Let's Encrypt via Coolify Traefik/Caddy) on both `yourdomain.com` and `api.yourdomain.com`.

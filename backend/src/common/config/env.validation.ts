@@ -4,7 +4,6 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  IsUrl,
   Max,
   Min,
   MinLength,
@@ -35,7 +34,7 @@ class EnvironmentVariables {
   @IsOptional()
   REDIS_URL?: string;
 
-  @IsUrl({ require_tld: false })
+  @IsString()
   @IsOptional()
   FRONTEND_URL: string = 'http://localhost:3000';
 

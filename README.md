@@ -113,17 +113,13 @@ Open `http://<VPS_IP>:8000`, create your Coolify admin account, and configure `h
 1. In Coolify, open your Project → Environment (`production`) → **+ New Resource** → **Services** → search **Supabase** (One-Click Service).
 2. Set the Supabase domain to `https://supabase.yourdomain.com` and click **Deploy**.
 3. Wait until all Supabase containers (`supabase-db`, `supabase-studio`, `supabase-kong`, etc.) are **Healthy**.
-4. Open the **Supabase** service → **Environment Variables** and copy `POSTGRES_PASSWORD`.
-5. **Create a dedicated database** (`ecoblueher`) inside your Self-Hosted Supabase Postgres container (recommended so EcoBlueHer tables stay cleanly separated from Supabase's internal `auth`/`storage` schemas):
-   ```bash
-   # On your Contabo VPS (find the supabase-db container name with `docker ps`)
-   docker exec -it <supabase-db-container> psql -U postgres -c "CREATE DATABASE ecoblueher;"
-   ```
+4. Open the **Supabase** service → **Environment Variables** and copy `POSTGRES_PASSWORD`, `ANON_KEY` (Public / Anon Key), and `SERVICE_ROLE_KEY`.
+5. Supabase uses the **`postgres`** database by default (`schema=public`), which is what Supabase Studio's **Table Editor** and **SQL Editor** connect to automatically — no manual `CREATE DATABASE` step is needed.
 6. Your **Direct `DATABASE_URL`** for NestJS/Prisma inside the same Coolify Docker network is:
    ```env
-   DATABASE_URL="postgresql://postgres:<POSTGRES_PASSWORD>@<supabase-db-container-name>:5432/ecoblueher?schema=public"
+   DATABASE_URL="postgresql://postgres:<POSTGRES_PASSWORD>@<supabase-db-container-name>:5432/postgres?schema=public"
    ```
-   *(If you prefer using the default `postgres` database instead of creating `ecoblueher`, use `/postgres?schema=ecoblueher` or `/postgres?schema=public`. Note: Prisma migrations always require a **direct** port `5432` connection, not transaction-mode PgBouncer.)*
+   *(Note: Prisma migrations always require a **direct** port `5432` connection, not transaction-mode PgBouncer.)*
 
 ---
 
@@ -158,7 +154,7 @@ Open `http://<VPS_IP>:8000`, create your Coolify admin account, and configure `h
    PORT=4000
    # Supports comma-separated origins (e.g. root + www)
    FRONTEND_URL=https://yourdomain.com,https://www.yourdomain.com
-   DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@<supabase-db-container>:5432/ecoblueher?schema=public
+   DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@<supabase-db-container>:5432/postgres?schema=public
    REDIS_URL=redis://:<REDIS_PASSWORD>@<redis-container>:6379
    JWT_ACCESS_SECRET=<64-char-random-hex>
    JWT_REFRESH_SECRET=<64-char-random-hex>
@@ -172,9 +168,9 @@ Open `http://<VPS_IP>:8000`, create your Coolify admin account, and configure `h
    > **Important**: Make sure `ecoblueher-api` is attached to the same Coolify Docker network as `supabase-db` (in Coolify → Server/Service Network settings: enable **"Connect to Predefined Network"**).
 5. Click **Deploy**. On startup, `backend/Dockerfile` automatically executes:
    ```bash
-   npx prisma migrate deploy && node dist/main.js
+   ./node_modules/.bin/prisma migrate deploy && node dist/main.js
    ```
-   creating all **24 tables** and **19 enums** in your Self-Hosted Supabase database.
+   creating all **24 tables** and **19 enums** in your Self-Hosted Supabase `postgres` database (`public` schema), immediately visible in Supabase Studio.
 6. Verify: `https://api.yourdomain.com/api/health` returns `{"status":"ok","service":"ecoblueher-api","database":"connected"}`.
 
 ---
@@ -235,13 +231,13 @@ npx tsx prisma/seed-catalog.ts
    ```bash
    scp ecoblueher_backup.sql root@<VPS_IP>:/root/ecoblueher_backup.sql
    ```
-3. **Import** into Self-Hosted Supabase Postgres on the VPS:
+3. **Import** into Self-Hosted Supabase's default `postgres` database on the VPS:
    ```bash
-   docker exec -i <supabase-db-container> psql -U postgres -d ecoblueher < /root/ecoblueher_backup.sql
+   docker exec -i <supabase-db-container> psql -U postgres -d postgres < /root/ecoblueher_backup.sql
    ```
 4. **Verify** tables & row counts:
    ```bash
-   docker exec -it <supabase-db-container> psql -U postgres -d ecoblueher -c "\dt"
+   docker exec -it <supabase-db-container> psql -U postgres -d postgres -c "\dt public.*"
    ```
 
 #### Option C — Import Schema SQL via Supabase Studio

@@ -58,6 +58,10 @@ class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
+  COOKIE_DOMAIN?: string;
+
+  @IsString()
+  @IsOptional()
   SUPABASE_URL?: string;
 
   @IsString()

@@ -155,14 +155,44 @@ export class AuthService {
     return user;
   }
 
+  private resolveCookieDomain(): string | undefined {
+    const explicit = this.config.get<string>('COOKIE_DOMAIN')?.trim();
+    if (explicit) return explicit;
+
+    const isProd = this.config.get<string>('NODE_ENV') === 'production';
+    if (!isProd) return undefined;
+
+    const frontendUrlRaw = this.config.get<string>('FRONTEND_URL', '');
+    const firstOrigin = frontendUrlRaw.split(',')[0]?.trim();
+    if (!firstOrigin) return undefined;
+
+    try {
+      const { hostname } = new URL(firstOrigin);
+      if (
+        hostname === 'localhost' ||
+        /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) ||
+        !hostname.includes('.')
+      ) {
+        return undefined;
+      }
+      const parts = hostname.split('.');
+      // Share HttpOnly auth cookies across subdomains (e.g. api.ecoblueher.com <-> platform.ecoblueher.com)
+      return `.${parts.slice(-2).join('.')}`;
+    } catch {
+      return undefined;
+    }
+  }
+
   setAuthCookies(res: Response, tokens: TokenPair): void {
     const isProd = this.config.get<string>('NODE_ENV') === 'production';
+    const domain = this.resolveCookieDomain();
 
     res.cookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
       httpOnly: true,
       secure: isProd,
       sameSite: 'lax',
       path: '/',
+      ...(domain ? { domain } : {}),
       maxAge: 15 * 60 * 1000, // 15 minutes
     });
 
@@ -171,18 +201,21 @@ export class AuthService {
       secure: isProd,
       sameSite: 'lax',
       path: '/api/v1/auth',
+      ...(domain ? { domain } : {}),
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
   }
 
   clearAuthCookies(res: Response): void {
     const isProd = this.config.get<string>('NODE_ENV') === 'production';
+    const domain = this.resolveCookieDomain();
 
     res.clearCookie(ACCESS_TOKEN_COOKIE, {
       httpOnly: true,
       secure: isProd,
       sameSite: 'lax',
       path: '/',
+      ...(domain ? { domain } : {}),
     });
 
     res.clearCookie(REFRESH_TOKEN_COOKIE, {
@@ -190,6 +223,7 @@ export class AuthService {
       secure: isProd,
       sameSite: 'lax',
       path: '/api/v1/auth',
+      ...(domain ? { domain } : {}),
     });
   }
 

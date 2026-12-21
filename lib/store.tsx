@@ -2221,6 +2221,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: result.error };
       }
 
+      const optimisticId = result.user.id;
       setState((prev) => ({
         ...prev,
         users: result.users,
@@ -2228,6 +2229,87 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? [result.walletTransaction, ...prev.walletTransactions]
           : prev.walletTransactions,
       }));
+
+      if (result.isNew) {
+        void apiFetch<{ id: string; referralCode?: string; createdAt?: string }>(
+          '/api/v1/admin/customers',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name: result.user.name,
+              email: result.user.email,
+              phone: result.user.phone || undefined,
+              password:
+                input.password && input.password.trim().length >= 6
+                  ? input.password.trim()
+                  : 'password123',
+              role: result.user.role,
+              status: result.user.status,
+              referralCode: result.user.referralCode || undefined,
+              sponsorId: result.user.sponsorId ?? null,
+              affiliateStatus: result.user.affiliateStatus,
+              affiliateCommissionOverride:
+                result.user.affiliateCommissionOverride ?? null,
+              affiliateCommissionType: result.user.affiliateCommissionType,
+            }),
+          }
+        )
+          .then((created) => {
+            if (created?.id) {
+              setState((prev) => ({
+                ...prev,
+                users: prev.users.map((u) =>
+                  u.id === optimisticId
+                    ? {
+                        ...u,
+                        id: created.id,
+                        referralCode: created.referralCode ?? u.referralCode,
+                        createdAt: created.createdAt ?? u.createdAt,
+                      }
+                    : u
+                ),
+              }));
+            }
+          })
+          .catch((err: unknown) => {
+            showToast(
+              err instanceof Error
+                ? `Failed to save customer to database: ${err.message}`
+                : 'Failed to save customer to database',
+              'error'
+            );
+            setState((prev) => ({
+              ...prev,
+              users: prev.users.filter((u) => u.id !== optimisticId),
+            }));
+          });
+      } else if (input.id) {
+        void apiFetch(`/api/v1/admin/customers/${encodeURIComponent(input.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: result.user.name,
+            email: result.user.email,
+            phone: result.user.phone || undefined,
+            ...(input.password && input.password.trim().length >= 6
+              ? { password: input.password.trim() }
+              : {}),
+            role: result.user.role,
+            status: result.user.status,
+            sponsorId: result.user.sponsorId ?? null,
+            affiliateStatus: result.user.affiliateStatus,
+            affiliateCommissionOverride:
+              result.user.affiliateCommissionOverride ?? null,
+            affiliateCommissionType: result.user.affiliateCommissionType,
+          }),
+        }).catch((err: unknown) => {
+          showToast(
+            err instanceof Error
+              ? `Failed to update customer in database: ${err.message}`
+              : 'Failed to update customer in database',
+            'error'
+          );
+        });
+      }
 
       showToast(
         result.isNew
@@ -2255,6 +2337,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         users: result.users,
       }));
+      void apiFetch(`/api/v1/admin/customers/${encodeURIComponent(userId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: result.updatedUser.status }),
+      }).catch((err: unknown) => {
+        showToast(
+          err instanceof Error ? err.message : 'Failed to update customer status',
+          'error'
+        );
+      });
       showToast(
         result.updatedUser.status === 'suspended'
           ? `${result.updatedUser.name} suspended`
@@ -2282,6 +2373,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         users: result.users,
       }));
+      void apiFetch(`/api/v1/admin/customers/${encodeURIComponent(userId)}`, {
+        method: 'DELETE',
+      }).catch((err: unknown) => {
+        showToast(
+          err instanceof Error ? err.message : 'Failed to delete customer from database',
+          'error'
+        );
+      });
       showToast(
         result.relinkedDownlineCount > 0
           ? `Removed ${result.deletedUser.name} · ${result.relinkedDownlineCount} downline re-linked`

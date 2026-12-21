@@ -9,6 +9,8 @@ tsconfig.tsbuildinfo
 .env
 .env.*
 !.env.example
+deploy-secrets
+.secrets
 
 # VCS, IDE, logs, and container artifacts
 .git

@@ -11,7 +11,11 @@ FROM base AS deps
 ENV NODE_ENV=development
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json* yarn.lock* pnpm-lock.yaml* bun.lock* ./
-RUN \
+RUN --mount=type=cache,target=/root/.npm \
+  npm config set fetch-retries 5 && \
+  npm config set fetch-retry-mintimeout 20000 && \
+  npm config set fetch-retry-maxtimeout 120000 && \
+  npm config set maxsockets 5 && \
   if [ -f package-lock.json ]; then npm ci --include=dev --no-audit --no-fund; \
   elif [ -f yarn.lock ]; then corepack enable yarn && yarn install --frozen-lockfile; \
   elif [ -f pnpm-lock.yaml ]; then corepack enable pnpm && pnpm install --frozen-lockfile; \

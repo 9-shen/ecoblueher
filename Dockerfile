@@ -8,13 +8,14 @@ WORKDIR /app
 
 # 1. Install dependencies only when package files change
 FROM base AS deps
+ENV NODE_ENV=development
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json* yarn.lock* pnpm-lock.yaml* bun.lock* ./
 RUN \
-  if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; \
+  if [ -f package-lock.json ]; then npm ci --include=dev --no-audit --no-fund; \
   elif [ -f yarn.lock ]; then corepack enable yarn && yarn install --frozen-lockfile; \
   elif [ -f pnpm-lock.yaml ]; then corepack enable pnpm && pnpm install --frozen-lockfile; \
-  else npm install --no-audit --no-fund; \
+  else npm install --include=dev --no-audit --no-fund; \
   fi
 
 # 2. Build the Next.js standalone bundle

@@ -5,8 +5,9 @@ WORKDIR /app
 RUN apk add --no-cache openssl libc6-compat
 
 FROM base AS deps
+ENV NODE_ENV=development
 COPY package.json package-lock.json* ./
-RUN npm install --no-audit --no-fund
+RUN npm install --include=dev --no-audit --no-fund
 
 FROM base AS builder
 ENV CHECKPOINT_DISABLE=1

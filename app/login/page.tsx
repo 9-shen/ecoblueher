@@ -2,14 +2,13 @@
 
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { StorefrontShell } from '@/components/StorefrontShell';
 import { ApiClientError } from '@/lib/api-client';
 import { loginWithApi } from '@/lib/auth-api';
 import { useApp } from '@/lib/store';
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { syncAuthenticatedUser } = useApp();
 
@@ -19,16 +18,21 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
 
   const redirectAfterLogin = (role: string) => {
+    const isAdminRole =
+      role === 'super_admin' || role === 'manager' || role === 'support';
     const next = searchParams.get('next');
+    let destination = isAdminRole ? '/admin' : '/account';
+
     if (next && next.startsWith('/') && !next.startsWith('//')) {
-      router.push(next);
-      return;
+      const isAdminRoute = next === '/admin' || next.startsWith('/admin/');
+      if (!isAdminRoute || isAdminRole) {
+        destination = next;
+      }
     }
-    router.push(
-      role === 'super_admin' || role === 'manager' || role === 'support'
-        ? '/admin'
-        : '/account',
-    );
+
+    // Full navigation ensures the browser sends the newly set HttpOnly access_token cookie
+    // to Next.js middleware without hitting a stale client router redirect cache.
+    window.location.assign(destination);
   };
 
   const signIn = async (targetEmail: string, targetPassword: string) => {
@@ -71,6 +75,7 @@ function LoginForm() {
             <input
               id="login-email"
               type="email"
+              autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -86,6 +91,7 @@ function LoginForm() {
             <input
               id="login-password"
               type="password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}

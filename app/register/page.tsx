@@ -2,14 +2,13 @@
 
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { StorefrontShell } from '@/components/StorefrontShell';
 import { ApiClientError } from '@/lib/api-client';
 import { registerWithApi } from '@/lib/auth-api';
 import { useApp } from '@/lib/store';
 
 function RegisterForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { syncAuthenticatedUser, attribution } = useApp();
 
@@ -36,7 +35,7 @@ function RegisterForm() {
         referralCode: referralCode.trim() || undefined,
       });
       syncAuthenticatedUser(user);
-      router.push('/account');
+      window.location.assign('/account');
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message);

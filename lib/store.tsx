@@ -738,6 +738,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         users: prev.users.map((u) => (u.id === sessionUserId ? { ...u, ...updates } : u)),
       }));
+      if (updates.name !== undefined || updates.phone !== undefined) {
+        void apiFetch('/api/v1/users/me', {
+          method: 'PATCH',
+          body: JSON.stringify({
+            ...(updates.name !== undefined ? { name: updates.name } : {}),
+            ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+          }),
+        }).catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to update profile: ${err.message}` : 'Failed to update profile',
+            'error'
+          );
+        });
+      }
       showToast('Profile updated');
     },
     [sessionUserId, showToast]
@@ -1313,6 +1327,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
 
       setWholesaleCart([]);
+      void apiFetch('/api/v1/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          orderType: 'wholesale',
+          items: wholesaleCart.map((c) => ({
+            productId: c.productId,
+            ...(c.variationId ? { variationId: c.variationId } : {}),
+            quantity: c.quantity,
+          })),
+          customerName: input.customerName.trim(),
+          customerEmail: input.customerEmail.trim(),
+          customerPhone: input.customerPhone.trim() || '+212 600 000 000',
+          shippingAddress: {
+            fullName: input.customerName.trim(),
+            phone: input.customerPhone.trim() || '+212 600 000 000',
+            country: input.country.trim() || 'Morocco',
+            city: input.city.trim(),
+            line1: input.line1.trim(),
+            postalCode: input.postalCode.trim() || '20000',
+          },
+          paymentMethod: input.paymentMethod,
+          useWalletBalance: Boolean(input.useWalletBalance),
+          currency,
+        }),
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to persist wholesale order: ${err.message}` : 'Failed to persist wholesale order',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
       showToast(
         cashbackStatus === 'credited' && cashbackEval.cashbackAmount > 0
           ? `Wholesale order ${orderNum} confirmed · +${formatMoney(cashbackEval.cashbackAmount, currency)} cashback credited`
@@ -1322,7 +1369,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       return { ok: true, order: newOrder };
     },
-    [wholesaleCart, state, currentUser, currency, showToast]
+    [wholesaleCart, state, currentUser, currency, showToast, refreshFromDatabase]
   );
 
   // Place Order + Live Commission Calculation
@@ -1671,6 +1718,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
 
       setCart([]);
+      void apiFetch('/api/v1/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          orderType: 'retail',
+          items: cart.map((c) => ({
+            productId: c.productId,
+            ...(c.variationId ? { variationId: c.variationId } : {}),
+            quantity: c.quantity,
+          })),
+          customerName: input.customerName.trim(),
+          customerEmail: input.customerEmail.trim(),
+          customerPhone: input.customerPhone.trim() || '+212 600 000 000',
+          shippingAddress: {
+            fullName: input.customerName.trim(),
+            phone: input.customerPhone.trim() || '+212 600 000 000',
+            country: input.country.trim() || 'Morocco',
+            city: input.city.trim(),
+            line1: input.line1.trim(),
+            postalCode: input.postalCode.trim() || '20000',
+          },
+          paymentMethod: input.paymentMethod,
+          useWalletBalance: Boolean(input.useWalletBalance),
+          ...(input.couponCode?.trim() ? { couponCode: input.couponCode.trim() } : {}),
+          ...(attribution?.code ? { affiliateCode: attribution.code } : {}),
+          currency,
+        }),
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to save order to database: ${err.message}` : 'Failed to save order to database',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
       showToast(
         cashbackStatus === 'credited' && cashbackEval.cashbackAmount > 0
           ? `Order ${orderNum} confirmed · +${formatMoney(cashbackEval.cashbackAmount, currency)} cashback added to wallet`
@@ -1680,7 +1762,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       return { ok: true, order: newOrder };
     },
-    [cart, state, currentUser, attribution, currency, showToast]
+    [cart, state, currentUser, attribution, currency, showToast, refreshFromDatabase]
   );
 
   const createAdminOrder = useCallback(
@@ -1756,10 +1838,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         walletTransactions: [...result.walletTransactions, ...prev.walletTransactions],
       }));
 
+      void apiFetch(`/api/v1/admin/orders/${encodeURIComponent(orderId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          customerName: result.order.customerName,
+          customerEmail: result.order.customerEmail,
+          customerPhone: result.order.customerPhone,
+          shippingAddress: result.order.shippingAddress,
+          discount: result.order.discount,
+          shipping: result.order.shipping,
+          items: result.order.items.map((it) => ({
+            productId: it.productId,
+            ...(it.variationId ? { variationId: it.variationId } : {}),
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+          })),
+        }),
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to update order: ${err.message}` : 'Failed to update order',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
       showToast(`Order ${result.order.number} updated`);
       return { ok: true, order: result.order };
     },
-    [currentUser, state, showToast]
+    [currentUser, state, showToast, refreshFromDatabase]
   );
 
   const updateOrderStatus = useCallback(
@@ -1963,9 +2070,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           walletTransactions: [...newWalletTxs, ...prev.walletTransactions],
         };
       });
+      void apiFetch(`/api/v1/admin/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status,
+          ...(note?.trim() ? { note: note.trim() } : {}),
+        }),
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to update order status: ${err.message}` : 'Failed to update order status',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
       showToast(`Order status updated to ${status.replace('_', ' ')}`);
     },
-    [currentUser, showToast]
+    [currentUser, showToast, refreshFromDatabase]
   );
 
   const addOrderNote = useCallback(
@@ -1990,12 +2112,76 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : o
         ),
       }));
+      void apiFetch(`/api/v1/admin/orders/${encodeURIComponent(orderId)}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({ text: text.trim() }),
+      }).catch((err: unknown) => {
+        showToast(
+          err instanceof Error ? `Failed to save order note: ${err.message}` : 'Failed to save order note',
+          'error'
+        );
+      });
       showToast('Note added to order');
     },
     [currentUser, showToast]
   );
 
-  // Catalog CRUD
+  const toProductApiPayload = (p: Omit<Product, 'id' | 'createdAt'> & { id?: string }) => ({
+    productType: p.productType === 'variable' ? 'variable' : 'simple',
+    title: p.title,
+    slug: p.slug || undefined,
+    shortDescription: p.shortDescription ?? '',
+    longDescription: p.longDescription ?? '',
+    sku: p.sku,
+    regularPrice: Number(p.regularPrice) || 0,
+    salePrice: p.salePrice != null ? Number(p.salePrice) : null,
+    wholesalePrice: p.wholesalePrice != null ? Number(p.wholesalePrice) : null,
+    wholesaleMinQty: p.wholesaleMinQty != null ? Math.max(1, Math.floor(Number(p.wholesaleMinQty))) : null,
+    stockQty: Math.max(0, Math.floor(Number(p.stockQty) || 0)),
+    lowStockThreshold: Math.max(0, Math.floor(Number(p.lowStockThreshold) || 3)),
+    featuredImage: p.featuredImage ?? '',
+    galleryImages: Array.isArray(p.galleryImages) ? p.galleryImages : [],
+    tags: Array.isArray(p.tags) ? p.tags : [],
+    weightKg: Number(p.weightKg) || 0,
+    dimensions: p.dimensions ?? '',
+    status: p.status ?? 'published',
+    affiliateCommissionOverride:
+      p.affiliateCommissionOverride != null ? Number(p.affiliateCommissionOverride) : null,
+    affiliateCommissionType: p.affiliateCommissionType ?? 'percentage',
+    mlmExcluded: Boolean(p.mlmExcluded),
+    featured: Boolean(p.featured),
+    categoryIds:
+      Array.isArray(p.categoryIds) && p.categoryIds.length > 0
+        ? p.categoryIds
+        : [DEFAULT_CATEGORY_ID],
+    ...(Array.isArray(p.attributes)
+      ? {
+          attributes: p.attributes.map((a) => ({
+            name: a.name,
+            values: a.values,
+            usedForVariations: a.usedForVariations ?? true,
+            displayType: a.displayType ?? 'select',
+            ...(a.swatches ? { swatches: a.swatches } : {}),
+          })),
+        }
+      : {}),
+    ...(Array.isArray(p.variations)
+      ? {
+          variations: p.variations.map((v) => ({
+            sku: v.sku,
+            attributes: v.attributes,
+            regularPrice: Number(v.regularPrice) || 0,
+            salePrice: v.salePrice != null ? Number(v.salePrice) : null,
+            wholesalePrice: v.wholesalePrice != null ? Number(v.wholesalePrice) : null,
+            stockQty: Math.max(0, Math.floor(Number(v.stockQty) || 0)),
+            image: v.image ?? null,
+            enabled: v.enabled !== false,
+          })),
+        }
+      : {}),
+  });
+
+  // Catalog CRUD (persisted to NestJS + PostgreSQL)
   const saveProduct = useCallback(
     (productInput: Omit<Product, 'id' | 'createdAt'> & { id?: string }) => {
       const nowIso = new Date().toISOString();
@@ -2005,9 +2191,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...productInput,
         categoryIds: safeCategoryIds,
       });
-      let saved!: Product;
+      const isEdit = Boolean(productInput.id);
+      const optimisticId = productInput.id ?? `prod-${Date.now()}`;
+      let saved: Product = {
+        ...normalizedInput,
+        id: optimisticId,
+        createdAt: nowIso,
+      };
       setState((prev) => {
-        if (productInput.id) {
+        if (isEdit && productInput.id) {
           const existing = prev.products.find((p) => p.id === productInput.id);
           saved = {
             ...normalizedInput,
@@ -2019,20 +2211,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             products: prev.products.map((p) => (p.id === saved.id ? saved : p)),
           };
         }
-        saved = {
-          ...normalizedInput,
-          id: `prod-${Date.now()}`,
-          createdAt: nowIso,
-        };
         return {
           ...prev,
           products: [saved, ...prev.products],
         };
       });
-      showToast(productInput.id ? 'Product updated' : 'Product published');
+
+      const apiPayload = toProductApiPayload(normalizedInput);
+      const req = isEdit && productInput.id
+        ? apiFetch<{ id: string }>(`/api/v1/admin/products/${encodeURIComponent(productInput.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(apiPayload),
+          })
+        : apiFetch<{ id: string }>('/api/v1/admin/products', {
+            method: 'POST',
+            body: JSON.stringify(apiPayload),
+          });
+
+      void req
+        .then((created) => {
+          if (!isEdit && created?.id) {
+            setState((prev) => ({
+              ...prev,
+              products: prev.products.map((p) =>
+                p.id === optimisticId ? { ...p, id: created.id } : p
+              ),
+            }));
+          }
+          void refreshFromDatabase();
+        })
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error
+              ? `Failed to save product to database: ${err.message}`
+              : 'Failed to save product to database',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
+
+      showToast(isEdit ? 'Product updated' : 'Product published');
       return saved;
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const importProducts = useCallback(
@@ -2090,30 +2311,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         products: prev.products.filter((p) => p.id !== productId),
       }));
+      void apiFetch(`/api/v1/admin/products/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to delete product: ${err.message}` : 'Failed to delete product',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
       showToast('Product deleted', 'info');
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const duplicateProduct = useCallback(
     (productId: string) => {
-      setState((prev) => {
-        const orig = prev.products.find((p) => p.id === productId);
-        if (!orig) return prev;
-        const copy: Product = {
-          ...orig,
-          id: `prod-${Date.now()}`,
-          title: `${orig.title} (Copy)`,
-          slug: `${orig.slug}-copy-${Math.floor(Math.random() * 900 + 100)}`,
-          sku: `${orig.sku}-CPY`,
-          status: 'draft',
-          createdAt: new Date().toISOString(),
-        };
-        return { ...prev, products: [copy, ...prev.products] };
-      });
+      const orig = state.products.find((p) => p.id === productId);
+      if (!orig) return;
+      const suffix = Math.floor(Math.random() * 900 + 100);
+      const copy: Product = {
+        ...orig,
+        id: `prod-${Date.now()}`,
+        title: `${orig.title} (Copy)`,
+        slug: `${orig.slug}-copy-${suffix}`,
+        sku: `${orig.sku}-CPY-${suffix}`,
+        status: 'draft',
+        createdAt: new Date().toISOString(),
+      };
+      setState((prev) => ({ ...prev, products: [copy, ...prev.products] }));
+      void apiFetch('/api/v1/admin/products', {
+        method: 'POST',
+        body: JSON.stringify(toProductApiPayload(copy)),
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to duplicate product: ${err.message}` : 'Failed to duplicate product',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
       showToast('Product duplicated as draft');
     },
-    [showToast]
+    [state.products, showToast, refreshFromDatabase]
   );
 
   const saveCategory = useCallback(
@@ -2156,9 +2399,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ],
         };
       });
+      const catPayload = {
+        name: catInput.name,
+        slug: catInput.slug || undefined,
+        parentId: catInput.parentId ?? null,
+        description: catInput.description ?? '',
+        featuredImage: cleanedImage ?? null,
+        metaTitle: cleanedSeo.metaTitle ?? null,
+        metaDescription: cleanedSeo.metaDescription ?? null,
+        sortOrder: Math.max(0, Math.floor(Number(catInput.sortOrder) || 0)),
+        visible: catInput.visible !== false,
+      };
+      const catReq = catInput.id
+        ? apiFetch(`/api/v1/admin/categories/${encodeURIComponent(catInput.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(catPayload),
+          })
+        : apiFetch('/api/v1/admin/categories', {
+            method: 'POST',
+            body: JSON.stringify(catPayload),
+          });
+      void catReq
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to save category: ${err.message}` : 'Failed to save category',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
       showToast(catInput.id ? 'Category updated' : 'Category created');
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const deleteCategory = useCallback(
@@ -2194,6 +2466,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      void apiFetch(`/api/v1/admin/categories/${encodeURIComponent(categoryId)}`, {
+        method: 'DELETE',
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to delete category: ${err.message}` : 'Failed to delete category',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
+
       if (outcome.reassignedCount > 0) {
         showToast(
           `Category removed · ${outcome.reassignedCount} ${
@@ -2205,7 +2489,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         showToast('Category removed', 'info');
       }
     },
-    [state.categories, state.products, showToast]
+    [state.categories, state.products, showToast, refreshFromDatabase]
   );
 
   // Customers CRUD
@@ -2421,6 +2705,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : u
         ),
       }));
+      void apiFetch(`/api/v1/admin/customers/${encodeURIComponent(userId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          affiliateStatus: status,
+          ...(overrideRate !== undefined ? { affiliateCommissionOverride: overrideRate } : {}),
+        }),
+      }).catch((err: unknown) => {
+        showToast(
+          err instanceof Error ? `Failed to update affiliate status: ${err.message}` : 'Failed to update affiliate status',
+          'error'
+        );
+      });
       showToast(`Affiliate status updated to ${status}`);
     },
     [showToast]
@@ -2467,10 +2763,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         affiliateLinks: [newLink, ...prev.affiliateLinks],
       }));
+      void apiFetch('/api/v1/affiliate/links', {
+        method: 'POST',
+        body: JSON.stringify({
+          targetType: params.targetType,
+          ...(params.targetId ? { targetId: params.targetId } : {}),
+          targetLabel,
+          url,
+        }),
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to save affiliate link: ${err.message}` : 'Failed to save affiliate link',
+            'error'
+          );
+        });
       showToast('Tracking link generated');
       return newLink;
     },
-    [currentUser, state.products, state.categories, showToast]
+    [currentUser, state.products, state.categories, showToast, refreshFromDatabase]
   );
 
   const simulateAffiliateClick = useCallback(
@@ -2488,13 +2800,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  // MLM Actions
+  // MLM Actions (persisted to NestJS + PostgreSQL)
   const saveMlmLevels = useCallback(
     (levels: MlmLevel[]) => {
       const normalized = levels
         .map((l, i) => ({ ...l, level: i + 1 }))
         .sort((a, b) => a.level - b.level);
       setState((prev) => ({ ...prev, mlmLevels: normalized }));
+      void apiFetch('/api/v1/admin/mlm/levels', {
+        method: 'PUT',
+        body: JSON.stringify({
+          levels: normalized.map((l) => ({
+            level: l.level,
+            type: l.type,
+            value: Number(l.value) || 0,
+            active: Boolean(l.active),
+          })),
+        }),
+      }).catch((err: unknown) => {
+        showToast(
+          err instanceof Error ? `Failed to save referral tiers: ${err.message}` : 'Failed to save referral tiers',
+          'error'
+        );
+      });
       showToast('Referral commission tiers saved');
     },
     [showToast]
@@ -2577,6 +2905,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         walletTransactions: [tx, ...prev.walletTransactions],
       }));
 
+      void apiFetch('/api/v1/payouts', {
+        method: 'POST',
+        body: JSON.stringify({
+          source,
+          amount: payoutAmount,
+          method: params.method,
+          accountDetails: params.accountDetails.trim(),
+        }),
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to submit payout: ${err.message}` : 'Failed to submit payout',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
+
       showToast(`${sourceLabel} request submitted`);
       return { ok: true };
     },
@@ -2587,6 +2933,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.payoutRequests,
       state.settings,
       showToast,
+      refreshFromDatabase,
     ]
   );
 
@@ -2609,6 +2956,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      void apiFetch(`/api/v1/admin/payouts/${encodeURIComponent(payoutId)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      })
+        .then(() => refreshFromDatabase())
+        .catch((err: unknown) => {
+          showToast(
+            err instanceof Error ? `Failed to update payout: ${err.message}` : 'Failed to update payout',
+            'error'
+          );
+          void refreshFromDatabase();
+        });
+
       const label = formatPayoutStatusLabel(status);
       showToast(
         isDeclinedPayoutStatus(status)
@@ -2617,7 +2977,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isDeclinedPayoutStatus(status) ? 'info' : 'success'
       );
     },
-    [showToast]
+    [showToast, refreshFromDatabase]
   );
 
   const updatePayoutPreference = useCallback(
@@ -2634,6 +2994,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           u.id === userId ? { ...u, payoutPreference: validation.normalized } : u
         ),
       }));
+      const pref = validation.normalized;
+      void apiFetch('/api/v1/users/me/payout-preference', {
+        method: 'PUT',
+        body: JSON.stringify({
+          method: pref.method,
+          ...(pref.paypalEmail ? { paypalEmail: pref.paypalEmail } : {}),
+          ...(pref.bankName ? { bankName: pref.bankName } : {}),
+          ...(pref.accountHolder ? { accountHolder: pref.accountHolder } : {}),
+          ...(pref.ibanOrRib ? { ibanOrRib: pref.ibanOrRib } : {}),
+          ...(pref.swiftCode ? { swiftCode: pref.swiftCode } : {}),
+          ...(pref.customMethodName ? { customMethodName: pref.customMethodName } : {}),
+          ...(pref.customDetails ? { customDetails: pref.customDetails } : {}),
+        }),
+      }).catch((err: unknown) => {
+        showToast(
+          err instanceof Error ? `Failed to save payout preference: ${err.message}` : 'Failed to save payout preference',
+          'error'
+        );
+      });
       showToast(`Preferred payout method saved (${formatPayoutMethodLabel(validation.normalized.method)})`);
       return { ok: true };
     },
@@ -2793,6 +3172,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(),
       };
       setState((prev) => ({ ...prev, contactMessages: [entry, ...prev.contactMessages] }));
+      void apiFetch('/api/v1/cms/contact', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: msg.name,
+          email: msg.email,
+          subject: msg.subject,
+          message: msg.message,
+        }),
+      }).catch(() => {});
       showToast('Message sent to ecoblueher team');
     },
     [showToast]
@@ -2803,6 +3191,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       contactMessages: prev.contactMessages.map((m) => (m.id === id ? { ...m, status } : m)),
     }));
+    void apiFetch(`/api/v1/admin/cms/contact-messages/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }).catch(() => {});
   }, []);
 
   const updatePaymentGateway = useCallback(
@@ -2811,6 +3203,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         paymentGateways: prev.paymentGateways.map((g) => (g.id === gateway.id ? gateway : g)),
       }));
+      void apiFetch(`/api/v1/admin/payment-gateways/${encodeURIComponent(gateway.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: gateway.title,
+          description: gateway.description,
+          enabled: gateway.enabled,
+          fee: Number(gateway.fee) || 0,
+          sandboxMode: Boolean(gateway.sandboxMode),
+          minAmount: Number(gateway.minAmount) || 0,
+          maxAmount: Number(gateway.maxAmount) || 0,
+          ...(gateway.details !== undefined ? { details: gateway.details } : {}),
+          ...(gateway.publicKey !== undefined ? { publicKey: gateway.publicKey } : {}),
+        }),
+      }).catch((err: unknown) => {
+        showToast(
+          err instanceof Error ? `Failed to save gateway: ${err.message}` : 'Failed to save gateway',
+          'error'
+        );
+      });
       showToast(`${gateway.title} settings saved`);
     },
     [showToast]

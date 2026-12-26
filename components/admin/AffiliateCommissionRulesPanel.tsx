@@ -10,6 +10,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import { TablePagination } from '@/components/ui/TablePagination';
 import { apiFetch } from '@/lib/api-client';
 import {
   formatAffiliateCommissionLabel,
@@ -20,6 +21,7 @@ import {
   resolveProductAffiliateRule,
   upsertCategoryAffiliateRule,
 } from '@/lib/commission-engine';
+import { paginateSlice } from '@/lib/customer-table-query';
 import { mergeStorefrontTheme } from '@/lib/storefront-theme';
 import { useApp } from '@/lib/store';
 import type { CommissionValueType } from '@/lib/types';
@@ -255,6 +257,67 @@ export function AffiliateCommissionRulesPanel() {
   const [simQty, setSimQty] = useState<string>('1');
   const [simPartnerId, setSimPartnerId] = useState<string>('__none__');
 
+  // --- Full-Width Paginated Active Rules Table State ---
+  const [tableScopeFilter, setTableScopeFilter] = useState<'all' | 'category' | 'product'>('all');
+  const [tableSearch, setTableSearch] = useState('');
+  const [tablePage, setTablePage] = useState(1);
+  const [tablePageSize, setTablePageSize] = useState(5);
+
+  const combinedRules = useMemo(() => {
+    type UnifiedRuleRow = {
+      key: string;
+      kind: 'category' | 'product';
+      targetId: string;
+      title: string;
+      subtitle: string;
+      type: CommissionValueType;
+      value: number;
+      enabled: boolean;
+    };
+    const rows: UnifiedRuleRow[] = [];
+    for (const r of savedCategoryRules) {
+      const cat = categoryById.get(r.categoryId);
+      const parentName = cat?.parentId ? categoryById.get(cat.parentId)?.name : null;
+      rows.push({
+        key: `cat-${r.categoryId}`,
+        kind: 'category',
+        targetId: r.categoryId,
+        title: cat?.name ?? r.categoryId,
+        subtitle: parentName ? `${parentName} › ${cat?.name ?? r.categoryId}` : 'Category Rule',
+        type: r.type,
+        value: r.value,
+        enabled: r.enabled,
+      });
+    }
+    for (const p of productsWithOverrides) {
+      rows.push({
+        key: `prod-${p.id}`,
+        kind: 'product',
+        targetId: p.id,
+        title: p.title,
+        subtitle: `SKU: ${p.sku} · ${formatMoney(getEffectiveProductPrice(p), currency)}`,
+        type: p.affiliateCommissionType ?? 'percentage',
+        value: p.affiliateCommissionOverride!,
+        enabled: true,
+      });
+    }
+    return rows;
+  }, [savedCategoryRules, productsWithOverrides, categoryById, currency]);
+
+  const filteredCombinedRules = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    return combinedRules.filter((row) => {
+      if (tableScopeFilter !== 'all' && row.kind !== tableScopeFilter) return false;
+      if (!q) return true;
+      return `${row.title} ${row.subtitle} ${row.kind}`.toLowerCase().includes(q);
+    });
+  }, [combinedRules, tableScopeFilter, tableSearch]);
+
+  const paginatedRules = useMemo(
+    () => paginateSlice(filteredCombinedRules, tablePage, tablePageSize),
+    [filteredCombinedRules, tablePage, tablePageSize]
+  );
+
   const approvedPartners = useMemo(
     () => state.users.filter((u) => u.affiliateStatus === 'approved'),
     [state.users]
@@ -299,10 +362,11 @@ export function AffiliateCommissionRulesPanel() {
   const existingCatRule = !isGlobalCat ? ruleByCategoryId.get(selectedCatId) ?? null : null;
 
   return (
-    <section
-      aria-label="Category and Product Affiliate Commission Rules"
-      className="grid grid-cols-1 xl:grid-cols-5 gap-6"
-    >
+    <div className="space-y-6">
+      <section
+        aria-label="Category and Product Affiliate Commission Rules"
+        className="grid grid-cols-1 xl:grid-cols-5 gap-6"
+      >
       {/* Left 3 cols: Category & Specific Product Rules Editor */}
       <div className="xl:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -460,54 +524,6 @@ export function AffiliateCommissionRulesPanel() {
                 </button>
               </div>
             </form>
-
-            {/* Active Category Rules List */}
-            {savedCategoryRules.length > 0 && (
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Active Custom Category Rules ({savedCategoryRules.length})
-                </p>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-                  {savedCategoryRules.map((rule) => {
-                    const catName = categoryById.get(rule.categoryId)?.name ?? rule.categoryId;
-                    return (
-                      <div
-                        key={rule.categoryId}
-                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs bg-white dark:bg-slate-900"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                            {catName}
-                          </p>
-                          <p className="text-[11px] font-mono text-slate-500">
-                            {rule.enabled
-                              ? formatAffiliateCommissionLabel(rule.value, rule.type, currency)
-                              : 'Disabled (0 MAD)'}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => loadCategoryIntoEditor(rule.categoryId)}
-                            className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveCategoryRule(rule.categoryId)}
-                            aria-label={`Remove rule for ${catName}`}
-                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
         )}
 
@@ -650,59 +666,6 @@ export function AffiliateCommissionRulesPanel() {
                 </>
               )}
             </form>
-
-            {/* Active Product Overrides List */}
-            {productsWithOverrides.length > 0 && (
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Products with Custom Affiliate Rates ({productsWithOverrides.length})
-                </p>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-                  {productsWithOverrides.map((p) => (
-                    <div
-                      key={p.id}
-                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs bg-white dark:bg-slate-900"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                          {p.title}
-                        </p>
-                        <p className="text-[11px] font-mono text-teal-700 dark:text-teal-400">
-                          {formatAffiliateCommissionLabel(
-                            p.affiliateCommissionOverride!,
-                            p.affiliateCommissionType ?? 'percentage',
-                            currency
-                          )}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => loadProductIntoEditor(p.id)}
-                          className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            persistProductAffiliateOverride(
-                              p.id,
-                              null,
-                              p.affiliateCommissionType ?? 'percentage'
-                            )
-                          }
-                          aria-label={`Clear override for ${p.title}`}
-                          className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
@@ -823,5 +786,183 @@ export function AffiliateCommissionRulesPanel() {
         </div>
       </div>
     </section>
+
+      {/* Full-Width Active Custom Affiliate Rules Table with Pagination */}
+      <section
+        data-testid="active-affiliate-rules-table-section"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Active Custom Affiliate Rules ({combinedRules.length})
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              All category-level and product-specific commission overrides currently active in your
+              store.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs">
+              {(
+                [
+                  { id: 'all', label: `All (${combinedRules.length})` },
+                  { id: 'category', label: `Categories (${savedCategoryRules.length})` },
+                  { id: 'product', label: `Products (${productsWithOverrides.length})` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    setTableScopeFilter(f.id);
+                    setTablePage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors ${
+                    tableScopeFilter === f.id
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={tableSearch}
+                onChange={(e) => {
+                  setTableSearch(e.target.value);
+                  setTablePage(1);
+                }}
+                placeholder="Search category or product..."
+                className="w-56 pl-8 pr-3 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="px-6 py-3">Target</th>
+                <th className="px-4 py-3">Scope</th>
+                <th className="px-4 py-3">Type</th>
+                <th className="px-4 py-3">Commission</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-6 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {paginatedRules.items.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
+                    {combinedRules.length === 0
+                      ? 'No custom category or product affiliate rules configured yet. Use the editor above to add one.'
+                      : 'No custom rules match your current search/filter.'}
+                  </td>
+                </tr>
+              ) : (
+                paginatedRules.items.map((row) => (
+                  <tr
+                    key={row.key}
+                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                  >
+                    <td className="px-6 py-3.5">
+                      <p className="font-medium text-slate-900 dark:text-slate-100">{row.title}</p>
+                      <p className="text-[11px] text-slate-500 font-mono mt-0.5">{row.subtitle}</p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                          row.kind === 'product'
+                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                            : 'bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300'
+                        }`}
+                      >
+                        {row.kind === 'product' ? (
+                          <Package className="w-3 h-3" />
+                        ) : (
+                          <FolderTree className="w-3 h-3" />
+                        )}
+                        {row.kind === 'product' ? 'Product (Priority #1)' : 'Category (Priority #2)'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-600 dark:text-slate-300">
+                      {row.type === 'fixed' ? 'Fixed Amount' : 'Percentage'}
+                    </td>
+                    <td className="px-4 py-3.5 font-mono font-semibold text-slate-900 dark:text-white">
+                      {row.enabled
+                        ? formatAffiliateCommissionLabel(row.value, row.type, currency)
+                        : '0 (Disabled)'}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                          row.enabled
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                        }`}
+                      >
+                        {row.enabled ? 'Active' : 'Disabled'}
+                      </span>
+                    </td>
+                    <td className="px-6 py-3.5 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (row.kind === 'category') {
+                              setMode('category');
+                              loadCategoryIntoEditor(row.targetId);
+                            } else {
+                              setMode('product');
+                              loadProductIntoEditor(row.targetId);
+                            }
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (row.kind === 'category') {
+                              handleRemoveCategoryRule(row.targetId);
+                            } else {
+                              void persistProductAffiliateOverride(row.targetId, null, row.type);
+                            }
+                          }}
+                          aria-label={`Remove rule for ${row.title}`}
+                          className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <TablePagination
+          meta={paginatedRules}
+          onPageChange={setTablePage}
+          onPageSizeChange={(size) => {
+            setTablePageSize(size);
+            setTablePage(1);
+          }}
+          pageSizeOptions={[5, 10, 25]}
+          testId="active-affiliate-rules-pagination"
+        />
+      </section>
+    </div>
   );
 }

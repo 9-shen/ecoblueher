@@ -66,12 +66,42 @@ export class GrowthService {
     const settings = await tx.storeSettings.findUnique({ where: { id: 1 } });
     if (!settings) return;
 
-    const [globalLevels, categoryRules] = await Promise.all([
+    const [globalLevels, categoryRules, allCategories] = await Promise.all([
       tx.mlmLevel.findMany({ orderBy: { level: 'asc' } }),
       tx.categoryMlmRule.findMany({
         include: { category: { select: { name: true } } },
       }),
+      tx.category.findMany({ select: { id: true, parentId: true } }),
     ]);
+
+    const categoryParentMap: Record<string, string | null> = {};
+    for (const c of allCategories) {
+      categoryParentMap[c.id] = c.parentId ?? null;
+    }
+
+    const themeObj =
+      settings.storefrontTheme && typeof settings.storefrontTheme === 'object'
+        ? (settings.storefrontTheme as Record<string, unknown>)
+        : {};
+    const rawAffCatRules = Array.isArray(themeObj.affiliateCategoryRules)
+      ? (themeObj.affiliateCategoryRules as Array<{
+          categoryId?: string;
+          enabled?: boolean;
+          type?: string;
+          value?: number;
+        }>)
+      : [];
+    const categoryAffiliateRules = rawAffCatRules
+      .filter((r) => typeof r.categoryId === 'string' && r.categoryId.trim())
+      .map((r) => ({
+        categoryId: r.categoryId!.trim(),
+        enabled: r.enabled !== false,
+        type:
+          r.type === 'fixed'
+            ? CommissionValueType.fixed
+            : CommissionValueType.percentage,
+        value: Math.max(0, Number(r.value) || 0),
+      }));
 
     const sponsorChain = Array.isArray(order.sponsorChainSnapshot)
       ? (order.sponsorChainSnapshot as string[])
@@ -116,6 +146,8 @@ export class GrowthService {
         value: Number(l.value),
         active: l.active,
       })),
+      categoryAffiliateRules,
+      categoryParentMap,
       categoryMlmRules: categoryRules.map((r) => ({
         scopeKey: r.scopeKey,
         categoryId: r.categoryId,

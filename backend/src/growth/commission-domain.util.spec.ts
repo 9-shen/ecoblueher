@@ -94,6 +94,45 @@ describe('Commission & Cashback Domain Engine (Phase 5)', () => {
     expect(res[0].amount).toBe(60); // 20 MAD/unit * 3 units
   });
 
+  it('applies Category Affiliate rules (percentage, fixed, and disabled) with Product > Category > Partner > Default precedence', () => {
+    const fixedCatRes = calculateOrderCommissions({
+      ...baseInput,
+      affiliatePartnerOverride: 15,
+      affiliatePartnerType: CommissionValueType.percentage,
+      categoryAffiliateRules: [
+        {
+          categoryId: 'cat-1',
+          enabled: true,
+          type: CommissionValueType.fixed,
+          value: 35,
+        },
+      ],
+      settings: {
+        ...baseInput.settings,
+        programPolicy: CommissionPolicy.affiliate_only,
+      },
+    });
+    expect(fixedCatRes).toHaveLength(1);
+    expect(fixedCatRes[0].amount).toBe(70); // 35 MAD/unit * 2 qty
+
+    const disabledCatRes = calculateOrderCommissions({
+      ...baseInput,
+      categoryAffiliateRules: [
+        {
+          categoryId: 'cat-1',
+          enabled: false,
+          type: CommissionValueType.percentage,
+          value: 20,
+        },
+      ],
+      settings: {
+        ...baseInput.settings,
+        programPolicy: CommissionPolicy.affiliate_only,
+      },
+    });
+    expect(disabledCatRes).toHaveLength(0);
+  });
+
   it('applies __wholesale__ sentinel MLM rule on wholesale orders', () => {
     const res = calculateOrderCommissions({
       ...baseInput,

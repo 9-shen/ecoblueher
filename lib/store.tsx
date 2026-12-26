@@ -2830,6 +2830,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // Ignore storage errors
         }
       }
+
+      // Persist supported settings fields directly to NestJS + PostgreSQL
+      const allowedKeys = [
+        'storeName',
+        'currency',
+        'vatRate',
+        'flatShippingFee',
+        'freeShippingThreshold',
+        'freeShippingByQtyEnabled',
+        'freeShippingMinQty',
+        'wholesaleMinOrderQty',
+        'guestCheckoutEnabled',
+        'maxImageUploadSizeMb',
+        'affiliateEnabled',
+        'affiliateCookieDays',
+        'affiliateAttributionModel',
+        'affiliateBlockSelfReferral',
+        'affiliateDefaultRate',
+        'affiliateDefaultCommissionType',
+        'affiliateHoldDays',
+        'affiliateMinPayout',
+        'affiliateAutoApprove',
+        'mlmEnabled',
+        'mlmMinOrderAmount',
+        'programPolicy',
+        'cashbackEnabled',
+        'cashbackType',
+        'cashbackValue',
+        'storefrontTheme',
+        'shopMegaMenu',
+      ] as const;
+      const payload: Record<string, unknown> = {};
+      for (const k of allowedKeys) {
+        if (updates[k] !== undefined) {
+          payload[k] = updates[k];
+        }
+      }
+      if (Object.keys(payload).length > 0) {
+        void apiFetch('/api/v1/admin/settings', {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        }).catch((err: unknown) => {
+          showToast(
+            err instanceof Error
+              ? `Failed to save settings to database: ${err.message}`
+              : 'Failed to save settings to database',
+            'error'
+          );
+        });
+      }
+
       showToast('Settings saved');
     },
     [showToast]

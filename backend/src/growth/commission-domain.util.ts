@@ -31,6 +31,13 @@ export interface CategoryMlmRuleInput {
   levels: MlmLevelRule[];
 }
 
+export interface CategoryAffiliateRuleInput {
+  categoryId: string;
+  enabled: boolean;
+  type: CommissionValueType;
+  value: number;
+}
+
 export interface CalculatedCommissionItem {
   beneficiaryId: string;
   source: 'affiliate' | 'mlm';
@@ -63,6 +70,8 @@ export interface OrderCommissionCalculationInput {
   };
   globalMlmLevels: MlmLevelRule[];
   categoryMlmRules: CategoryMlmRuleInput[];
+  categoryAffiliateRules?: CategoryAffiliateRuleInput[];
+  categoryParentMap?: Record<string, string | null>;
 }
 
 export function calculateOrderCommissions(
@@ -90,11 +99,37 @@ export function calculateOrderCommissions(
   let effectiveAffRate = settings.affiliateDefaultRate;
 
   if (allowAffiliate && input.affiliateId) {
+    const affCatRuleMap = new Map(
+      (input.categoryAffiliateRules ?? []).map((r) => [r.categoryId, r]),
+    );
+    const parentMap = input.categoryParentMap ?? {};
+
+    const matchCategoryAffiliateRule = (
+      categoryIds: string[],
+    ): CategoryAffiliateRuleInput | null => {
+      if (affCatRuleMap.size === 0 || categoryIds.length === 0) return null;
+      for (const catId of categoryIds) {
+        const direct = affCatRuleMap.get(catId);
+        if (direct) return direct;
+      }
+      for (const catId of categoryIds) {
+        const visited = new Set<string>([catId]);
+        let parentId = parentMap[catId] ?? null;
+        while (parentId && !visited.has(parentId)) {
+          visited.add(parentId);
+          const parentRule = affCatRuleMap.get(parentId);
+          if (parentRule) return parentRule;
+          parentId = parentMap[parentId] ?? null;
+        }
+      }
+      return null;
+    };
+
     for (const item of input.items) {
       const netItemAmount = roundMoney(item.total * discountRatio);
       affiliateBase = roundMoney(affiliateBase + netItemAmount);
 
-      // Precedence: Product override -> Partner override -> Store default
+      // Precedence: Product override -> Category rule -> Partner override -> Store default
       let type: CommissionValueType;
       let val: number;
 
@@ -104,15 +139,24 @@ export function calculateOrderCommissions(
       ) {
         type = item.affiliateCommissionType ?? CommissionValueType.percentage;
         val = item.affiliateCommissionOverride;
-      } else if (
-        input.affiliatePartnerOverride != null &&
-        input.affiliatePartnerOverride >= 0
-      ) {
-        type = input.affiliatePartnerType ?? CommissionValueType.percentage;
-        val = input.affiliatePartnerOverride;
       } else {
-        type = settings.affiliateDefaultCommissionType;
-        val = settings.affiliateDefaultRate;
+        const catRule = matchCategoryAffiliateRule(item.categoryIds);
+        if (catRule) {
+          if (!catRule.enabled) {
+            continue;
+          }
+          type = catRule.type ?? CommissionValueType.percentage;
+          val = Math.max(0, Number(catRule.value) || 0);
+        } else if (
+          input.affiliatePartnerOverride != null &&
+          input.affiliatePartnerOverride >= 0
+        ) {
+          type = input.affiliatePartnerType ?? CommissionValueType.percentage;
+          val = input.affiliatePartnerOverride;
+        } else {
+          type = settings.affiliateDefaultCommissionType;
+          val = settings.affiliateDefaultRate;
+        }
       }
 
       effectiveAffType = type;

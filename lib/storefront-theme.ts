@@ -293,6 +293,9 @@ export function mergeStorefrontTheme(
       typeof partial.showStoreNameWithLogo === 'boolean'
         ? partial.showStoreNameWithLogo
         : DEFAULT_STOREFRONT_THEME.showStoreNameWithLogo,
+    ...(Array.isArray(partial.affiliateCategoryRules)
+      ? { affiliateCategoryRules: partial.affiliateCategoryRules }
+      : {}),
     dashboardTheme: mergeDashboardTheme(partial.dashboardTheme),
   };
 }

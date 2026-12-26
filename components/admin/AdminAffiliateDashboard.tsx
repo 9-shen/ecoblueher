@@ -22,6 +22,7 @@ import type {
   AffiliatePartnersQueryParams,
   AffiliateProgramStats,
 } from '@/lib/affiliate-stats';
+import { AffiliateCommissionRulesPanel } from './AffiliateCommissionRulesPanel';
 import {
   formatAffiliateCommissionLabel,
   formatMoney,
@@ -632,6 +633,9 @@ export function AdminAffiliateDashboard({
           </button>
         </div>
       </form>
+
+      {/* Category & Specific Product Commission Rules + Live Simulator */}
+      <AffiliateCommissionRulesPanel />
 
       {/* Affiliate Partners Table */}
       <section

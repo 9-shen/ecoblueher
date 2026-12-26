@@ -302,6 +302,13 @@ export interface CategoryMlmRule {
   levels: MlmLevel[];
 }
 
+export interface CategoryAffiliateRule {
+  categoryId: string; // Matches Category.id
+  enabled: boolean;
+  type: CommissionValueType;
+  value: number; // % or fixed MAD / unit
+}
+
 export interface MlmTreeNode {
   user: User;
   level: number;
@@ -394,6 +401,7 @@ export interface StorefrontThemeConfig {
   faviconUrl?: string;
   logoHeight?: number;
   showStoreNameWithLogo?: boolean;
+  affiliateCategoryRules?: CategoryAffiliateRule[];
   dashboardTheme?: DashboardThemeConfig;
 }
 
@@ -507,6 +515,7 @@ export interface StoreSettings {
   affiliateHoldDays: number;
   affiliateMinPayout: number;
   affiliateAutoApprove: boolean;
+  categoryAffiliateRules?: CategoryAffiliateRule[];
   // MLM settings
   mlmEnabled: boolean;
   mlmMinOrderAmount: number;

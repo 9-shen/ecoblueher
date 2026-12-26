@@ -170,6 +170,13 @@ export class BootstrapService {
       cashbackType: rawSettings?.cashbackType ?? 'fixed',
       cashbackValue: Number(rawSettings?.cashbackValue ?? 5),
       categoryMlmRules: mappedCategoryMlmRules,
+      categoryAffiliateRules: Array.isArray(
+        (rawSettings?.storefrontTheme as Record<string, unknown> | null)
+          ?.affiliateCategoryRules,
+      )
+        ? ((rawSettings?.storefrontTheme as Record<string, unknown>)
+            .affiliateCategoryRules as unknown[])
+        : [],
       storefrontTheme: rawSettings?.storefrontTheme ?? undefined,
       shopMegaMenu: rawSettings?.shopMegaMenu ?? undefined,
     };

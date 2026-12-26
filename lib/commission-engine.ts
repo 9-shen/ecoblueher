@@ -1,5 +1,6 @@
 import type {
   Category,
+  CategoryAffiliateRule,
   CategoryMlmRule,
   CommissionRecord,
   CommissionValueType,
@@ -36,6 +37,160 @@ export function formatAffiliateCommissionLabel(
     return `${formatMoney(value, currency)} / unit`;
   }
   return `${value}%`;
+}
+
+export interface ResolvedProductAffiliateRule {
+  source: 'product' | 'category' | 'partner' | 'default';
+  sourceLabel: string;
+  enabled: boolean;
+  type: CommissionValueType;
+  value: number;
+  categoryId?: string;
+}
+
+export function upsertCategoryAffiliateRule(
+  rules: CategoryAffiliateRule[] | undefined,
+  nextRule: CategoryAffiliateRule
+): CategoryAffiliateRule[] {
+  const existing = Array.isArray(rules) ? rules : [];
+  const rawVal = Number.isFinite(nextRule.value) ? Math.max(0, nextRule.value) : 0;
+  const normalized: CategoryAffiliateRule = {
+    categoryId: nextRule.categoryId,
+    enabled: Boolean(nextRule.enabled),
+    type: nextRule.type === 'fixed' ? 'fixed' : 'percentage',
+    value: nextRule.type === 'fixed' ? rawVal : Math.min(100, rawVal),
+  };
+  const idx = existing.findIndex((r) => r.categoryId === normalized.categoryId);
+  if (idx >= 0) {
+    return existing.map((r, i) => (i === idx ? normalized : r));
+  }
+  return [...existing, normalized];
+}
+
+export function removeCategoryAffiliateRule(
+  rules: CategoryAffiliateRule[] | undefined,
+  categoryId: string
+): CategoryAffiliateRule[] {
+  if (!Array.isArray(rules)) return [];
+  return rules.filter((r) => r.categoryId !== categoryId);
+}
+
+/**
+ * Resolves the effective Affiliate Commission rule for a product.
+ * Precedence:
+ * 1. Product-specific override (product.affiliateCommissionOverride)
+ * 2. Category-specific rule (direct product.categoryIds -> ancestor parent category)
+ * 3. Partner-specific override (partner.affiliateCommissionOverride)
+ * 4. Global Store Affiliate Default
+ */
+export function resolveProductAffiliateRule(params: {
+  product: Product | null;
+  categories?: Category[];
+  categoryAffiliateRules?: CategoryAffiliateRule[];
+  partner?: Pick<User, 'name' | 'affiliateCommissionOverride' | 'affiliateCommissionType'> | null;
+  settings: Pick<StoreSettings, 'affiliateEnabled' | 'affiliateDefaultRate' | 'affiliateDefaultCommissionType'>;
+}): ResolvedProductAffiliateRule {
+  const {
+    product,
+    categories = [],
+    categoryAffiliateRules = [],
+    partner = null,
+    settings,
+  } = params;
+
+  if (!settings.affiliateEnabled) {
+    return {
+      source: 'default',
+      sourceLabel: 'Affiliate Program Disabled',
+      enabled: false,
+      type: getAffiliateDefaultCommissionType(settings),
+      value: 0,
+    };
+  }
+
+  // 1. Product-specific override
+  if (product && product.affiliateCommissionOverride != null) {
+    const type: CommissionValueType =
+      product.affiliateCommissionType === 'fixed' ? 'fixed' : 'percentage';
+    const raw = Math.max(0, Number(product.affiliateCommissionOverride) || 0);
+    return {
+      source: 'product',
+      sourceLabel: `Product Override (${product.title})`,
+      enabled: true,
+      type,
+      value: type === 'fixed' ? raw : Math.min(100, raw),
+    };
+  }
+
+  // 2. Category-specific rule (direct match, then parent chain)
+  if (
+    product &&
+    Array.isArray(product.categoryIds) &&
+    product.categoryIds.length > 0 &&
+    categoryAffiliateRules.length > 0
+  ) {
+    const ruleById = new Map(categoryAffiliateRules.map((r) => [r.categoryId, r]));
+    const catById = new Map(categories.map((c) => [c.id, c]));
+
+    for (const catId of product.categoryIds) {
+      const matched = ruleById.get(catId);
+      if (matched) {
+        return {
+          source: 'category',
+          sourceLabel: `Category Rule (${catById.get(catId)?.name ?? catId})`,
+          enabled: matched.enabled,
+          type: matched.type === 'fixed' ? 'fixed' : 'percentage',
+          value: matched.enabled ? Math.max(0, matched.value) : 0,
+          categoryId: catId,
+        };
+      }
+    }
+
+    for (const catId of product.categoryIds) {
+      const visited = new Set<string>([catId]);
+      let parentId = catById.get(catId)?.parentId ?? null;
+      while (parentId && !visited.has(parentId)) {
+        visited.add(parentId);
+        const matched = ruleById.get(parentId);
+        if (matched) {
+          return {
+            source: 'category',
+            sourceLabel: `Category Rule (${catById.get(parentId)?.name ?? parentId})`,
+            enabled: matched.enabled,
+            type: matched.type === 'fixed' ? 'fixed' : 'percentage',
+            value: matched.enabled ? Math.max(0, matched.value) : 0,
+            categoryId: parentId,
+          };
+        }
+        parentId = catById.get(parentId)?.parentId ?? null;
+      }
+    }
+  }
+
+  // 3. Partner-specific override
+  if (partner && partner.affiliateCommissionOverride != null) {
+    const type: CommissionValueType =
+      partner.affiliateCommissionType === 'fixed' ? 'fixed' : 'percentage';
+    const raw = Math.max(0, Number(partner.affiliateCommissionOverride) || 0);
+    return {
+      source: 'partner',
+      sourceLabel: `Partner Override (${partner.name})`,
+      enabled: true,
+      type,
+      value: type === 'fixed' ? raw : Math.min(100, raw),
+    };
+  }
+
+  // 4. Global Affiliate Default
+  const defaultType = getAffiliateDefaultCommissionType(settings);
+  const rawDefault = Math.max(0, Number(settings.affiliateDefaultRate) || 0);
+  return {
+    source: 'default',
+    sourceLabel: 'Global Default',
+    enabled: true,
+    type: defaultType,
+    value: defaultType === 'fixed' ? rawDefault : Math.min(100, rawDefault),
+  };
 }
 
 export interface ResolvedProductMlmRule {
@@ -402,21 +557,27 @@ export function calculateOrderCommissions(params: {
     let singlePctRate: number | null = null;
 
     for (const item of order.items) {
-      const product = productMap.get(item.productId);
+      const product = productMap.get(item.productId) ?? null;
       const itemNet = item.total * discountRatio;
-      const hasProductOverride = product?.affiliateCommissionOverride != null;
-      const itemRate = hasProductOverride ? product!.affiliateCommissionOverride! : fallbackRate;
-      const itemType: CommissionValueType = hasProductOverride
-        ? (product?.affiliateCommissionType ?? 'percentage')
-        : fallbackType;
+      const resolvedAff = resolveProductAffiliateRule({
+        product,
+        categories,
+        categoryAffiliateRules: settings.categoryAffiliateRules ?? [],
+        partner: affiliateUser,
+        settings,
+      });
 
-      if (itemType === 'fixed') {
-        affiliateTotal += itemRate * item.quantity;
-        singleFixedRate = singleFixedRate === null ? itemRate : singleFixedRate;
+      if (!resolvedAff.enabled || resolvedAff.value <= 0) {
+        continue;
+      }
+
+      if (resolvedAff.type === 'fixed') {
+        affiliateTotal += resolvedAff.value * item.quantity;
+        singleFixedRate = singleFixedRate === null ? resolvedAff.value : singleFixedRate;
       } else {
         allFixed = false;
-        affiliateTotal += (itemNet * itemRate) / 100;
-        singlePctRate = singlePctRate === null ? itemRate : singlePctRate;
+        affiliateTotal += (itemNet * resolvedAff.value) / 100;
+        singlePctRate = singlePctRate === null ? resolvedAff.value : singlePctRate;
       }
     }
 

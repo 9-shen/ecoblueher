@@ -1,26 +1,20 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import React, { useState } from 'react';
 import {
-  AlertCircle,
   Building2,
-  CheckCircle2,
   Coins,
-  Copy,
   Database,
-  ExternalLink,
   Gift,
   Image as ImageIcon,
   Mail,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
   Store,
   Truck,
   Upload,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import { SupabaseControlCenter } from '@/components/admin/SupabaseControlCenter';
 import { calculateOrderCashback } from '@/lib/cashback';
 import { formatMoney } from '@/lib/commission-engine';
 import { CURRENCY_META, SUPPORTED_CURRENCIES } from '@/lib/exchange-rates';
@@ -43,95 +37,6 @@ export default function AdminSettingsPage() {
   } = useApp();
   const isSuperAdmin = currentUser?.role === 'super_admin';
   const [tab, setTab] = useState<'general' | 'currency' | 'shipping' | 'wholesale' | 'cashback' | 'smtp' | 'supabase'>('general');
-
-  const [supabaseUrl, setSupabaseUrl] = useState('');
-  const [supabaseAnonKey, setSupabaseAnonKey] = useState('');
-  const [supabaseServiceRoleKey, setSupabaseServiceRoleKey] = useState('');
-  const [supabaseTesting, setSupabaseTesting] = useState(false);
-  const [supabaseResult, setSupabaseResult] = useState<{
-    ok: boolean;
-    databaseConnected: boolean;
-    dbLatencyMs: number | null;
-    supabaseUrl: string;
-    supabaseConfigured: boolean;
-    supabaseReachable: boolean;
-    supabaseHttpStatus: number | null;
-    supabaseLatencyMs: number | null;
-    serviceRoleVerified: boolean | null;
-    envStatus: {
-      hasSupabaseUrl: boolean;
-      hasSupabaseAnonKey: boolean;
-      hasSupabaseServiceRoleKey: boolean;
-    };
-    message: string;
-  } | null>(null);
-
-  useEffect(() => {
-    if (tab !== 'supabase') return;
-    let active = true;
-    setSupabaseTesting(true);
-    apiFetch<NonNullable<typeof supabaseResult>>('/api/v1/admin/settings/supabase-status')
-      .then((res) => {
-        if (!active) return;
-        setSupabaseResult(res);
-        if (res.supabaseUrl && !supabaseUrl) {
-          setSupabaseUrl(res.supabaseUrl);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        showToast(
-          err instanceof Error ? err.message : 'Unable to check Supabase status',
-          'error'
-        );
-      })
-      .finally(() => {
-        if (active) setSupabaseTesting(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [tab]);
-
-  const handleTestSupabase = async () => {
-    setSupabaseTesting(true);
-    try {
-      const res = await apiFetch<NonNullable<typeof supabaseResult>>(
-        '/api/v1/admin/settings/test-supabase',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            supabaseUrl: supabaseUrl.trim() || undefined,
-            supabaseAnonKey: supabaseAnonKey.trim() || undefined,
-            supabaseServiceRoleKey: supabaseServiceRoleKey.trim() || undefined,
-          }),
-        }
-      );
-      setSupabaseResult(res);
-      showToast(
-        res.message,
-        res.ok && (!supabaseUrl.trim() || res.supabaseReachable) ? 'success' : 'error'
-      );
-    } catch (err: unknown) {
-      showToast(
-        err instanceof Error ? err.message : 'Supabase connection test failed',
-        'error'
-      );
-    } finally {
-      setSupabaseTesting(false);
-    }
-  };
-
-  const coolifyEnvSnippet = [
-    `# Backend (ecoblueher-api)`,
-    `SUPABASE_URL=${supabaseUrl.trim() || 'https://supabase.yourdomain.com'}`,
-    `SUPABASE_ANON_KEY=${supabaseAnonKey.trim() || '<SUPABASE_ANON_KEY>'}`,
-    `SUPABASE_SERVICE_ROLE_KEY=${supabaseServiceRoleKey.trim() || '<SUPABASE_SERVICE_ROLE_KEY>'}`,
-    ``,
-    `# Frontend (ecoblueher-web) — public only, never put SERVICE_ROLE_KEY here`,
-    `NEXT_PUBLIC_SUPABASE_URL=${supabaseUrl.trim() || 'https://supabase.yourdomain.com'}`,
-    `NEXT_PUBLIC_SUPABASE_ANON_KEY=${supabaseAnonKey.trim() || '<SUPABASE_ANON_KEY>'}`,
-  ].join('\n');
 
   const initialTheme = mergeStorefrontTheme(state.settings.storefrontTheme);
   const [logoUrl, setLogoUrl] = useState(initialTheme.logoUrl ?? '/logo.png');
@@ -1232,228 +1137,7 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
-        {tab === 'supabase' && isSuperAdmin && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Database className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-                  Self-Hosted Supabase &amp; PostgreSQL Connection
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Verify your PostgreSQL Prisma connection and test your Self-Hosted Supabase URL,
-                  Public / Anon Key, and Service Role Secret live. Secrets are never saved in
-                  browser storage or returned by the API.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleTestSupabase}
-                disabled={supabaseTesting}
-                data-testid="test-supabase-btn"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 disabled:opacity-50 rounded-md cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${supabaseTesting ? 'animate-spin' : ''}`} />
-                {supabaseTesting ? 'Testing…' : 'Test Connection'}
-              </button>
-            </div>
-
-            {supabaseResult && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-500">PostgreSQL (Prisma)</span>
-                    {supabaseResult.databaseConnected ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    ) : (
-                      <AlertCircle className="w-4 h-4 text-red-600" />
-                    )}
-                  </div>
-                  <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-                    {supabaseResult.databaseConnected ? 'Connected' : 'Disconnected'}
-                  </p>
-                  <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-                    {supabaseResult.dbLatencyMs !== null
-                      ? `Latency: ${supabaseResult.dbLatencyMs} ms`
-                      : 'No response'}
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-500">Supabase REST (Anon)</span>
-                    {supabaseResult.supabaseReachable ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    ) : (
-                      <AlertCircle className="w-4 h-4 text-amber-500" />
-                    )}
-                  </div>
-                  <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-                    {supabaseResult.supabaseReachable
-                      ? 'Verified'
-                      : supabaseResult.supabaseConfigured
-                      ? `HTTP ${supabaseResult.supabaseHttpStatus ?? 'ERR'}`
-                      : 'Not Configured'}
-                  </p>
-                  <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-                    {supabaseResult.supabaseLatencyMs !== null
-                      ? `Latency: ${supabaseResult.supabaseLatencyMs} ms`
-                      : 'Enter URL + Anon Key'}
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-500">Service Role Secret</span>
-                    {supabaseResult.serviceRoleVerified === true ? (
-                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    ) : (
-                      <ShieldCheck className="w-4 h-4 text-slate-400" />
-                    )}
-                  </div>
-                  <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-                    {supabaseResult.serviceRoleVerified === true
-                      ? 'Verified'
-                      : supabaseResult.serviceRoleVerified === false
-                      ? 'Rejected'
-                      : 'Optional / Not Tested'}
-                  </p>
-                  <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-                    Server-only secret
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {supabaseResult && (
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="font-medium text-slate-500">Server .env detected:</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full font-mono ${
-                    supabaseResult.envStatus.hasSupabaseUrl
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  SUPABASE_URL: {supabaseResult.envStatus.hasSupabaseUrl ? 'set' : 'unset'}
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full font-mono ${
-                    supabaseResult.envStatus.hasSupabaseAnonKey
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  SUPABASE_ANON_KEY: {supabaseResult.envStatus.hasSupabaseAnonKey ? 'set' : 'unset'}
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full font-mono ${
-                    supabaseResult.envStatus.hasSupabaseServiceRoleKey
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  SUPABASE_SERVICE_ROLE_KEY:{' '}
-                  {supabaseResult.envStatus.hasSupabaseServiceRoleKey ? 'set' : 'unset'}
-                </span>
-              </div>
-            )}
-
-            {supabaseResult?.message && (
-              <p className="text-xs px-3 py-2 rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
-                {supabaseResult.message}
-              </p>
-            )}
-
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <div className="space-y-3">
-                <div>
-                  <label htmlFor="supabase-url" className="block text-xs font-medium mb-1">
-                    Supabase URL (<code className="font-mono text-[11px]">SUPABASE_URL</code>)
-                  </label>
-                  <input
-                    id="supabase-url"
-                    type="url"
-                    placeholder="https://supabase.yourdomain.com"
-                    value={supabaseUrl}
-                    onChange={(e) => setSupabaseUrl(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="supabase-anon-key" className="block text-xs font-medium mb-1">
-                    Public / Anon Key (<code className="font-mono text-[11px]">SUPABASE_ANON_KEY</code>)
-                  </label>
-                  <input
-                    id="supabase-anon-key"
-                    type="text"
-                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                    value={supabaseAnonKey}
-                    onChange={(e) => setSupabaseAnonKey(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
-                  />
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Leave blank to test the value already configured in the server environment.
-                  </p>
-                </div>
-
-                <div>
-                  <label htmlFor="supabase-service-key" className="block text-xs font-medium mb-1">
-                    Service Role / Anon Secret (<code className="font-mono text-[11px]">SUPABASE_SERVICE_ROLE_KEY</code>)
-                  </label>
-                  <input
-                    id="supabase-service-key"
-                    type="password"
-                    autoComplete="off"
-                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... (server-only, never stored in browser)"
-                    value={supabaseServiceRoleKey}
-                    onChange={(e) => setSupabaseServiceRoleKey(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                    Coolify Environment Variables Snippet
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href="/admin/dev-space"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-50 dark:hover:bg-teal-950/50"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      Dev Space SQL
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(coolifyEnvSnippet);
-                        showToast('Coolify .env snippet copied to clipboard', 'success');
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      <Copy className="w-3 h-3" />
-                      Copy .env
-                    </button>
-                  </div>
-                </div>
-                <pre className="p-4 rounded-lg bg-slate-950 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
-                  {coolifyEnvSnippet}
-                </pre>
-                <p className="text-[11px] text-slate-500">
-                  Tip: Need to import the 24-table schema into Self-Hosted Supabase? Open{' '}
-                  <Link href="/admin/dev-space" className="text-teal-700 dark:text-teal-400 underline">
-                    Admin → Dev Space
-                  </Link>{' '}
-                  for 1-click <code className="font-mono">ecoblueher-supabase-schema.sql</code> download.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
+        {tab === 'supabase' && isSuperAdmin && <SupabaseControlCenter />}
 
         {tab !== 'supabase' && (
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">

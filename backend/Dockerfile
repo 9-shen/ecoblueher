@@ -12,8 +12,9 @@ RUN npm install --include=dev --no-audit --no-fund
 FROM base AS builder
 ENV CHECKPOINT_DISABLE=1
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY prisma ./prisma
 RUN ./node_modules/.bin/prisma generate
+COPY . .
 RUN npm run build
 
 FROM base AS runner

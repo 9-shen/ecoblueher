@@ -199,3 +199,32 @@ export class TestSupabaseConnectionDto {
   @IsOptional()
   supabaseServiceRoleKey?: string;
 }
+
+export class RunDbActionDto {
+  @ApiPropertyOptional({ enum: ['migrate', 'seed_core', 'seed_catalog'] })
+  @IsIn(['migrate', 'seed_core', 'seed_catalog'])
+  action!: 'migrate' | 'seed_core' | 'seed_catalog';
+}
+
+export class SyncToSupabaseDto {
+  @ApiPropertyOptional({ example: 'https://supa.ecoblueher.com' })
+  @IsString()
+  @IsOptional()
+  supabaseUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Self-Hosted Supabase Service Role Secret (server-only)' })
+  @IsString()
+  @IsOptional()
+  supabaseServiceRoleKey?: string;
+}
+
+export class TriggerCoolifyDeployDto {
+  @ApiPropertyOptional({ example: 'https://coolify.yourdomain.com/api/v1/deploy?uuid=...' })
+  @IsString()
+  webhookUrl!: string;
+
+  @ApiPropertyOptional({ description: 'Optional Coolify API Bearer token' })
+  @IsString()
+  @IsOptional()
+  apiToken?: string;
+}
